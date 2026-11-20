@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+/*
+ * Prime Fitness brand tokens. Light mode only.
+ * Exposed as CSS variables for plain CSS and as Tailwind theme values
+ * (e.g. bg-primary, text-ink, border-line, font-heading).
+ */
+:root {
+  --pf-primary: #0f766e;
+  --pf-primary-hover: #115e59;
+  --pf-primary-soft: #f0fdfa;
+  --pf-primary-foreground: #ffffff;
+
+  --pf-background: #ffffff;
+  --pf-surface: #f8fafc;
+  --pf-ink: #0f172a;
+  --pf-ink-muted: #475569;
+  --pf-ink-subtle: #64748b;
+  --pf-line: #e2e8f0;
+  --pf-line-strong: #cbd5e1;
+
+  --pf-success: #15803d;
+  --pf-success-soft: #f0fdf4;
+  --pf-warning: #b45309;
+  --pf-warning-soft: #fffbeb;
+  --pf-danger: #b91c1c;
+
+  --pf-radius: 0.75rem;
+  --pf-tap: 3rem;
+
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-primary: var(--pf-primary);
+  --color-primary-hover: var(--pf-primary-hover);
+  --color-primary-soft: var(--pf-primary-soft);
+  --color-primary-foreground: var(--pf-primary-foreground);
+
+  --color-background: var(--pf-background);
+  --color-surface: var(--pf-surface);
+  --color-ink: var(--pf-ink);
+  --color-ink-muted: var(--pf-ink-muted);
+  --color-ink-subtle: var(--pf-ink-subtle);
+  --color-line: var(--pf-line);
+  --color-line-strong: var(--pf-line-strong);
+
+  --color-success: var(--pf-success);
+  --color-success-soft: var(--pf-success-soft);
+  --color-warning: var(--pf-warning);
+  --color-warning-soft: var(--pf-warning-soft);
+  --color-danger: var(--pf-danger);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-source-serif), ui-serif, Georgia, serif;
+
+  --radius-brand: var(--pf-radius);
+  --spacing-tap: var(--pf-tap);
+}
+
+html {
+  font-size: 100%;
+}
+
+body {
+  background: var(--pf-background);
+  color: var(--pf-ink);
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-heading);
+  color: var(--pf-ink);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--pf-primary);
+  outline-offset: 2px;
+}

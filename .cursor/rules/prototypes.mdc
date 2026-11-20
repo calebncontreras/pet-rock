@@ -1,0 +1,11 @@
+---
+description: How to build Prime Fitness UI prototypes in this repo
+alwaysApply: true
+---
+
+Follow `AGENTS.md` at the repo root. In short:
+
+- Build each prototype under `app/p/<slug>/` and add it to `prototypes/registry.ts`. Keep it self-contained.
+- Reuse `components/ui` and the brand tokens in `app/globals.css`. No hardcoded colors, no extra component libraries.
+- Illustrative data only. No real customer data. No secrets, env files, or real backend calls.
+- Open each prototype as a draft PR. Run `npm run lint` and `npm run build` before finishing.
