@@ -15,11 +15,11 @@ export function SiteHeader() {
           >
             P
           </span>
-          <span className="font-heading text-2xl font-semibold text-ink">
+          <span className="whitespace-nowrap font-heading text-2xl font-semibold text-ink">
             Prime Fitness
           </span>
         </Link>
-        <span className="rounded-full border border-line bg-surface px-3 py-1 text-sm font-medium text-ink-muted">
+        <span className="hidden rounded-full border border-line bg-surface px-3 py-1 text-sm font-medium text-ink-muted sm:inline-flex">
           Prototype sandbox
         </span>
       </Container>
