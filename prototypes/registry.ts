@@ -15,7 +15,7 @@ export const prototypes: Prototype[] = [
     slug: "pet-rock",
     title: "Pet rock room",
     description:
-      "A first playable slice of a pet rock game: care for one baby-brained rock when it pings you for water, food, or scratches, and slowly teach it to rearrange its room.",
+      "A playable pet rock terrarium: scratch, water, feed, and sing him to sleep; he grows, learns tricks, makes gifts while you're away, hatches baby siblings, and plays dress-up. No fail states, only hibernation.",
     date: "2026-11-24",
     status: "draft",
   },

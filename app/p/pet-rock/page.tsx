@@ -14,7 +14,7 @@ export default function PetRockPage() {
       <PageHeader
         eyebrow="Pet rock game · first playable slice"
         title="Pet rock room"
-        description="Pebble is a brand-new rock with a baby brain. Keep it fed, watered, and scratched when it pings you, and teach it its first skill."
+        description="Pebble lives in a little terrarium. Tap him for scratches, tap the water dish, double-tap a snack on the sill, and tap the dog bed to sing him to sleep. He grows, learns tricks, and makes you gifts while you're away."
         actions={
           <ButtonLink href="/" variant="secondary">
             All prototypes

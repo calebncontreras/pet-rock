@@ -1,264 +1,457 @@
-.pet-rock-wobble {
-  transform-origin: 50% 100%;
-  animation: pet-rock-wobble 2.6s ease-in-out infinite;
+/*
+ * Pet rock prototype styles. Plain global CSS with a pet-rock- prefix: the repo's turbopack
+ * rule runs every *.css file through Tailwind, which leaves CSS-module class maps empty.
+ */
+
+/* ---------- Rock: idle (code-driven, no video) ---------- */
+
+.pet-rock-shift {
+  animation: pet-rock-shift 6.5s ease-in-out infinite;
+}
+@keyframes pet-rock-shift {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-1.2%) rotate(-1.4deg); }
+  50% { transform: translateX(0) rotate(0deg); }
+  75% { transform: translateX(1.2%) rotate(1.4deg); }
 }
 
-.pet-rock-action {
-  transform-origin: 50% 100%;
+.pet-rock-breathe {
+  animation: pet-rock-breathe 3.4s ease-in-out infinite;
+}
+.pet-rock-breathe-slow {
+  animation: pet-rock-breathe 6s ease-in-out infinite;
+}
+@keyframes pet-rock-breathe {
+  0%, 100% { transform: scale(1.012, 0.985); }
+  50% { transform: scale(0.992, 1.02); }
 }
 
-.pet-rock-bounce {
-  animation: pet-rock-bounce 0.9s ease-out;
+/* Painted eyelids in the sprite's own body color; they scale down from the top to blink. */
+.pet-rock-lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  transition: transform 0.5s ease;
+}
+.pet-rock-lid-skin {
+  fill: rgb(66 146 141);
+  filter: url(#pr-soft);
+}
+.pet-rock-lid-blink {
+  animation: pet-rock-blink 5.2s ease-in-out infinite;
+}
+.pet-rock-lid-heavy {
+  transform: scaleY(0.55);
+  animation: pet-rock-heavy 4s ease-in-out infinite;
+}
+.pet-rock-lid-happy {
+  transform: scaleY(0.45);
+}
+.pet-rock-lid-closed {
+  transform: scaleY(1);
+}
+@keyframes pet-rock-blink {
+  0%, 91%, 100% { transform: scaleY(0); }
+  94% { transform: scaleY(1); }
+  97% { transform: scaleY(0); }
+}
+@keyframes pet-rock-heavy {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(0.85); }
 }
 
-.pet-rock-wiggle {
-  animation: pet-rock-wiggle 0.9s ease-in-out;
+/* The mouth only exists visually during a bite. */
+.pet-rock-mouth {
+  visibility: hidden;
+  transform-origin: 50% 10%;
+}
+.pet-rock-bite .pet-rock-mouth {
+  visibility: visible;
+  animation: pet-rock-chew 1.8s ease-in-out both;
+}
+@keyframes pet-rock-chew {
+  0% { transform: scaleY(0.1); }
+  12% { transform: scaleY(1); }
+  26% { transform: scaleY(0.15); }
+  42% { transform: scaleY(0.8); }
+  56% { transform: scaleY(0.12); }
+  72% { transform: scaleY(0.7); }
+  88%, 100% { transform: scaleY(0.08); }
 }
 
-.pet-rock-nibble {
-  animation: pet-rock-nibble 1s ease-in-out;
+.pet-rock-sprout {
+  transform: scale(0.6);
+  transform-origin: 50% 26%;
+  opacity: 0.9;
 }
 
-.pet-rock-try {
-  animation: pet-rock-try 1s ease-in-out;
+/* ---------- Rock: one-shot moves (each ends and fires animationend) ---------- */
+
+.pet-rock-bounce { animation: pet-rock-bounce 0.6s ease-out; }
+@keyframes pet-rock-bounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  30% { transform: translateY(-10%) scale(0.96, 1.05); }
+  60% { transform: translateY(0) scale(1.06, 0.93); }
 }
 
-.pet-rock-cheer {
-  animation: pet-rock-cheer 1.1s ease-out;
+.pet-rock-scratch { animation: pet-rock-scratch 0.8s ease-in-out; }
+@keyframes pet-rock-scratch {
+  0%, 100% { transform: rotate(0deg) scale(1, 1); }
+  15% { transform: rotate(-6deg) scale(1.03, 0.97); }
+  35% { transform: rotate(6deg) scale(0.98, 1.03); }
+  55% { transform: rotate(-4deg) scale(1.02, 0.98); }
+  75% { transform: rotate(3deg); }
 }
 
-.pet-rock-shrug {
-  animation: pet-rock-shrug 0.9s ease-in-out;
+.pet-rock-try { animation: pet-rock-try 1s ease-in-out; }
+@keyframes pet-rock-try {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-5deg) translateX(-2%); }
+  70% { transform: rotate(4deg) translateX(2%); }
 }
 
-.pet-rock-waddle-body {
-  transform-origin: 50% 100%;
-  animation: pet-rock-waddle-body 0.5s ease-in-out 2;
+.pet-rock-cheer { animation: pet-rock-cheer 0.9s ease-out; }
+@keyframes pet-rock-cheer {
+  0%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-12%) rotate(-4deg); }
+  50% { transform: translateY(0) scale(1.05, 0.94); }
+  75% { transform: translateY(-8%) rotate(4deg); }
 }
 
-.pet-rock-step-left {
-  transform-origin: 30% 100%;
-  animation: pet-rock-step-left 0.5s ease-in-out 2;
+.pet-rock-shrug { animation: pet-rock-shrug 0.9s ease-in-out; }
+@keyframes pet-rock-shrug {
+  0%, 100% { transform: scale(1, 1); }
+  40% { transform: scale(1.04, 0.95) rotate(-3deg); }
+  70% { transform: scale(0.99, 1.02) rotate(2deg); }
 }
 
-.pet-rock-step-right {
-  transform-origin: 70% 100%;
-  animation: pet-rock-step-right 0.5s ease-in-out 2;
+.pet-rock-puzzled { animation: pet-rock-puzzled 1.6s ease-in-out; }
+@keyframes pet-rock-puzzled {
+  0%, 100% { transform: rotate(0deg); }
+  20%, 60% { transform: rotate(9deg) translateX(1%); }
+  75% { transform: rotate(-4deg); }
 }
 
-.pet-rock-ping {
-  transform-origin: 80% 100%;
-  animation: pet-rock-ping-in 0.35s ease-out, pet-rock-ping-pulse 1.6s ease-in-out 0.35s infinite;
+.pet-rock-bite { animation: pet-rock-bite 1.8s ease-in-out; }
+@keyframes pet-rock-bite {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  12% { transform: rotate(6deg) translateY(2%); }
+  26%, 56% { transform: rotate(3deg) translateY(0) scale(1.02, 0.98); }
+  42%, 72% { transform: rotate(4deg) translateY(1%) scale(0.99, 1.01); }
+}
+
+.pet-rock-sip { animation: pet-rock-sip 1.8s ease-in-out; }
+@keyframes pet-rock-sip {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  20%, 70% { transform: rotate(-10deg) translateY(4%) scale(1.03, 0.95); }
+  45% { transform: rotate(-8deg) translateY(3%) scale(1.02, 0.97); }
+}
+
+/* Side-to-side burrowing wiggles, then he settles low in the bed and stays there. */
+.pet-rock-nuzzle { animation: pet-rock-nuzzle 2.4s ease-in-out forwards; }
+@keyframes pet-rock-nuzzle {
+  0% { transform: translateY(0) rotate(0deg); }
+  12% { transform: translateY(3%) rotate(-7deg); }
+  24% { transform: translateY(4%) rotate(7deg); }
+  36% { transform: translateY(6%) rotate(-6deg) scale(1.02, 0.97); }
+  48% { transform: translateY(7%) rotate(5deg) scale(1.03, 0.95); }
+  60% { transform: translateY(9%) rotate(-3deg) scale(1.04, 0.93); }
+  75% { transform: translateY(11%) rotate(1.5deg) scale(1.05, 0.91); }
+  100% { transform: translateY(12%) rotate(0deg) scale(1.05, 0.9); }
+}
+.pet-rock-sleep-low {
+  transform: translateY(12%) scale(1.05, 0.9);
+}
+
+.pet-rock-stretch { animation: pet-rock-stretch 1.3s ease-in-out; }
+@keyframes pet-rock-stretch {
+  0% { transform: translateY(10%) scale(1.05, 0.88); }
+  35% { transform: translateY(-3%) scale(0.94, 1.12); }
+  55% { transform: rotate(-5deg); }
+  70% { transform: rotate(5deg); }
+  85% { transform: rotate(-2deg); }
+  100% { transform: none; }
+}
+
+.pet-rock-proud { animation: pet-rock-proud 1.6s ease-in-out; }
+@keyframes pet-rock-proud {
+  0%, 100% { transform: none; }
+  15% { transform: translateY(-9%) scale(0.97, 1.05); }
+  30% { transform: translateY(0) scale(1.06, 0.94); }
+  45% { transform: scale(1.04, 1.04) rotate(-5deg); }
+  60% { transform: scale(1.04, 1.04) rotate(5deg); }
+  75% { transform: rotate(-3deg); }
+}
+
+.pet-rock-bop { animation: pet-rock-bop 0.34s ease-in-out var(--pr-beats, 6); }
+@keyframes pet-rock-bop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-5%) rotate(4deg) scale(1.02, 0.98); }
+}
+
+/* Hibernation: tuck limbs, sink down, stay put. */
+.pet-rock-curl { animation: pet-rock-curl 1.4s ease-in-out forwards; }
+@keyframes pet-rock-curl {
+  0% { transform: none; }
+  40% { transform: translateY(4%) rotate(-4deg) scale(1.02, 0.95); }
+  100% { transform: translateY(11%) scale(1.06, 0.86); }
+}
+.pet-rock-curled-body {
+  clip-path: inset(0 0 12% 0);
+}
+.pet-rock-cracks {
+  animation: pet-rock-fade-in 2s ease both;
+}
+
+/* ---------- Tricks and fumbles ---------- */
+
+.pet-rock-trick-spin { animation: pet-rock-spin 1.2s ease-in-out; }
+@keyframes pet-rock-spin {
+  0%, 100% { transform: scaleX(1) translateY(0); }
+  25% { transform: scaleX(0.05) translateY(-4%); }
+  50% { transform: scaleX(-1) translateY(-6%); }
+  75% { transform: scaleX(-0.05) translateY(-4%); }
+}
+.pet-rock-trick-hop { animation: pet-rock-hop 1.1s ease-out; }
+@keyframes pet-rock-hop {
+  0%, 50%, 100% { transform: translateY(0) scale(1, 1); }
+  10%, 60% { transform: translateY(0) scale(1.08, 0.9); }
+  28%, 78% { transform: translateY(-22%) scale(0.95, 1.06); }
+}
+.pet-rock-trick-wave { animation: pet-rock-wave-body 1.4s ease-in-out; }
+@keyframes pet-rock-wave-body {
+  0%, 100% { transform: rotate(0deg); }
+  20%, 80% { transform: rotate(-4deg) translateX(-1%); }
+}
+.pet-rock-trick-roll { animation: pet-rock-roll 1.4s ease-in-out; }
+@keyframes pet-rock-roll {
+  0% { transform: translateX(0) rotate(0deg); }
+  50% { transform: translateX(30%) translateY(-6%) rotate(180deg); }
+  100% { transform: translateX(0) rotate(360deg); }
+}
+.pet-rock-trick-bow { animation: pet-rock-bow 1.3s ease-in-out; }
+@keyframes pet-rock-bow {
+  0%, 100% { transform: none; }
+  25%, 45% { transform: translateY(6%) scale(1.03, 0.86) rotate(4deg); }
+  65% { transform: none; }
+  80% { transform: translateY(4%) scale(1.02, 0.9); }
+}
+
+.pet-rock-fumble-spin { animation: pet-rock-fumble-spin 1.4s ease-in-out; }
+@keyframes pet-rock-fumble-spin {
+  0%, 100% { transform: none; }
+  25% { transform: scaleX(0.3) translateY(-3%); }
+  45% { transform: scaleX(1) rotate(14deg); }
+  60% { transform: rotate(-9deg); }
+  75% { transform: rotate(5deg); }
+}
+.pet-rock-fumble-hop { animation: pet-rock-fumble-hop 1.3s ease-in-out; }
+@keyframes pet-rock-fumble-hop {
+  0%, 100% { transform: none; }
+  15% { transform: scale(1.08, 0.9); }
+  32% { transform: translateY(-10%) rotate(-8deg); }
+  48% { transform: translateY(0) rotate(18deg) scale(1.05, 0.92); }
+  64% { transform: rotate(-8deg); }
+  80% { transform: rotate(4deg); }
+}
+.pet-rock-fumble-wave { animation: pet-rock-fumble-wave 1.3s ease-in-out; }
+@keyframes pet-rock-fumble-wave {
+  0%, 100% { transform: none; }
+  30% { transform: rotate(-8deg); }
+  55% { transform: rotate(10deg) translateY(2%); }
+  75% { transform: rotate(-3deg); }
+}
+.pet-rock-fumble-roll { animation: pet-rock-fumble-roll 1.4s ease-in-out; }
+@keyframes pet-rock-fumble-roll {
+  0%, 100% { transform: none; }
+  35% { transform: translateX(10%) rotate(75deg); }
+  55% { transform: translateX(4%) rotate(-10deg); }
+  75% { transform: rotate(6deg); }
+}
+.pet-rock-fumble-bow { animation: pet-rock-fumble-bow 1.4s ease-in-out; }
+@keyframes pet-rock-fumble-bow {
+  0%, 100% { transform: none; }
+  30% { transform: translateY(8%) scale(1.05, 0.8) rotate(10deg); }
+  50% { transform: translateY(6%) rotate(24deg); }
+  70% { transform: rotate(-6deg); }
+  85% { transform: rotate(3deg); }
+}
+
+/* ---------- Waddle rig: body plus two limb strips that step in turn ---------- */
+
+.pet-rock-figure .pet-rock-walk {
+  animation: pet-rock-walk 0.36s ease-in-out infinite;
+}
+@keyframes pet-rock-walk {
+  0%, 100% { transform: rotate(-3deg) translateY(0); }
+  50% { transform: rotate(3deg) translateY(-2%); }
+}
+.pet-rock-rig-body { clip-path: inset(0 0 13% 0); }
+.pet-rock-rig-left { clip-path: inset(85% 50% 0 0); }
+.pet-rock-rig-right { clip-path: inset(85% 0 0 50%); }
+.pet-rock-step-left { animation: pet-rock-step 0.36s ease-in-out infinite; }
+.pet-rock-step-right { animation: pet-rock-step 0.36s ease-in-out infinite 0.18s; }
+@keyframes pet-rock-step {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4%); }
+}
+.pet-rock-wave-limb {
+  transform-origin: 60% 92%;
+  animation: pet-rock-wave-limb 1.4s ease-in-out;
+}
+@keyframes pet-rock-wave-limb {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  15% { transform: rotate(-38deg) translateY(-14%); }
+  30% { transform: rotate(-20deg) translateY(-14%); }
+  45% { transform: rotate(-40deg) translateY(-14%); }
+  60% { transform: rotate(-20deg) translateY(-14%); }
+  75% { transform: rotate(-36deg) translateY(-12%); }
+}
+.pet-rock-wave-flop {
+  transform-origin: 60% 92%;
+  animation: pet-rock-wave-flop 1.3s ease-in-out;
+}
+@keyframes pet-rock-wave-flop {
+  0%, 100% { transform: none; }
+  30% { transform: rotate(-30deg) translateY(-10%); }
+  50% { transform: rotate(12deg) translateY(2%); }
+}
+
+.pet-rock-zzz {
+  animation: pet-rock-zzz 3s ease-in-out infinite;
+}
+@keyframes pet-rock-zzz {
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  50% { transform: translateY(-30%); opacity: 1; }
+}
+
+/* ---------- Scene effects ---------- */
+
+.pet-rock-ripple ellipse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-rock-ripple 1.2s ease-out infinite;
+}
+.pet-rock-ripple ellipse:nth-child(2) { animation-delay: 0.4s; }
+@keyframes pet-rock-ripple {
+  0% { transform: scale(0.3); opacity: 1; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
+
+.pet-rock-hint-wiggle { animation: pet-rock-hint-wiggle 0.45s ease-in-out; }
+@keyframes pet-rock-hint-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-8deg); }
+  75% { transform: rotate(8deg); }
+}
+
+.pet-rock-float {
+  animation: pet-rock-float 1s ease-out forwards;
+}
+@keyframes pet-rock-float {
+  0% { transform: translate(-50%, 0) scale(0.6); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--pr-dx, 0px)), -70px) scale(1.1); opacity: 0; }
+}
+
+.pet-rock-bed-shimmer {
+  animation: pet-rock-shimmer 2.6s ease-in-out infinite;
+}
+@keyframes pet-rock-shimmer {
+  0%, 100% { opacity: calc(var(--pr-glow, 0.3) * 0.5); }
+  50% { opacity: var(--pr-glow, 0.3); }
+}
+
+.pet-rock-sunbeam {
+  animation: pet-rock-sunbeam 3.2s ease-in-out forwards;
+}
+@keyframes pet-rock-sunbeam {
+  0% { opacity: 0; }
+  20%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.pet-rock-drop {
+  animation: pet-rock-drop 0.9s ease-in forwards;
+}
+@keyframes pet-rock-drop {
+  0% { transform: translateY(-20px); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(40px); opacity: 0; }
+}
+
+.pet-rock-dot {
+  animation: pet-rock-dot 1.8s ease-in-out infinite;
+}
+@keyframes pet-rock-dot {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.pet-rock-cracking { animation: pet-rock-cracking 1.6s ease-in-out forwards; }
+@keyframes pet-rock-cracking {
+  0%, 100% { transform: none; }
+  10%, 30%, 50%, 70% { transform: rotate(-7deg); }
+  20%, 40%, 60%, 80% { transform: rotate(7deg); }
+  90% { transform: scale(1.1, 0.9); }
+}
+.pet-rock-fleck {
+  animation: pet-rock-fleck 1s ease-out forwards;
+}
+@keyframes pet-rock-fleck {
+  0% { transform: translate(0, 0) scale(0.4); opacity: 1; }
+  100% { transform: translate(var(--pr-dx), var(--pr-dy)) scale(1); opacity: 0; }
+}
+
+.pet-rock-toast {
+  animation: pet-rock-toast 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes pet-rock-toast {
+  0% { transform: translateY(-24px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.pet-rock-pop {
+  animation: pet-rock-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes pet-rock-pop {
+  0% { transform: scale(0.85); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.pet-rock-new {
+  animation: pet-rock-new 1.4s ease-in-out infinite;
+}
+@keyframes pet-rock-new {
+  0%, 100% { transform: scale(0.85) rotate(0deg); opacity: 0.7; }
+  50% { transform: scale(1.1) rotate(20deg); opacity: 1; }
+}
+
+.pet-rock-learn-pulse {
+  animation: pet-rock-learn-pulse 1.6s ease-out;
+}
+@keyframes pet-rock-learn-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(251 191 36 / 0.7); }
+  100% { box-shadow: 0 0 0 16px rgb(251 191 36 / 0); }
 }
 
 .pet-rock-cushion {
-  transition:
-    left 0.7s cubic-bezier(0.34, 1.4, 0.64, 1),
-    bottom 0.7s cubic-bezier(0.34, 1.4, 0.64, 1),
-    transform 0.7s cubic-bezier(0.34, 1.4, 0.64, 1);
+  transition: left 1s ease, bottom 1s ease, transform 1s ease;
 }
 
-@keyframes pet-rock-wobble {
-  0%,
-  100% {
-    transform: scale(1, 1) rotate(0deg);
-  }
-  25% {
-    transform: scale(1.03, 0.97) rotate(-1.5deg);
-  }
-  50% {
-    transform: scale(0.98, 1.02) rotate(0deg);
-  }
-  75% {
-    transform: scale(1.03, 0.97) rotate(1.5deg);
-  }
-}
-
-@keyframes pet-rock-bounce {
-  0% {
-    transform: translateY(0) scale(1, 1);
-  }
-  15% {
-    transform: translateY(0) scale(1.15, 0.82);
-  }
-  40% {
-    transform: translateY(-30%) scale(0.9, 1.12);
-  }
-  60% {
-    transform: translateY(0) scale(1.12, 0.86);
-  }
-  75% {
-    transform: translateY(-8%) scale(0.97, 1.04);
-  }
-  100% {
-    transform: translateY(0) scale(1, 1);
-  }
-}
-
-@keyframes pet-rock-wiggle {
-  0%,
-  100% {
-    transform: rotate(0deg) scale(1, 1);
-  }
-  15% {
-    transform: rotate(-8deg) scale(1.04, 0.96);
-  }
-  30% {
-    transform: rotate(8deg) scale(0.96, 1.04);
-  }
-  45% {
-    transform: rotate(-7deg) scale(1.04, 0.96);
-  }
-  60% {
-    transform: rotate(6deg) scale(0.97, 1.03);
-  }
-  80% {
-    transform: rotate(-3deg);
-  }
-}
-
-@keyframes pet-rock-nibble {
-  0%,
-  100% {
-    transform: translateY(0) scale(1, 1);
-  }
-  12%,
-  37%,
-  62% {
-    transform: translateY(2%) scale(1.06, 0.92) rotate(-2deg);
-  }
-  25%,
-  50%,
-  75% {
-    transform: translateY(0) scale(0.98, 1.02) rotate(1deg);
-  }
-}
-
-@keyframes pet-rock-try {
-  0% {
-    transform: translateX(0);
-  }
-  15% {
-    transform: translateX(-3%) scale(1.04, 0.96);
-  }
-  60% {
-    transform: translateX(40%);
-  }
-  80% {
-    transform: translateX(34%);
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
-
-@keyframes pet-rock-waddle-body {
-  0%,
-  50%,
-  100% {
-    transform: rotate(0deg) translateY(0);
-  }
-  25% {
-    transform: rotate(5deg) translateY(-2%);
-  }
-  75% {
-    transform: rotate(-5deg) translateY(-2%);
-  }
-}
-
-@keyframes pet-rock-step-left {
-  0%,
-  50%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  25% {
-    transform: translateY(-5%) rotate(-3deg);
-  }
-}
-
-@keyframes pet-rock-step-right {
-  0%,
-  50%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  75% {
-    transform: translateY(-5%) rotate(3deg);
-  }
-}
-
-@keyframes pet-rock-cheer {
-  0% {
-    transform: translateY(0) scale(1, 1) rotate(0deg);
-  }
-  20% {
-    transform: translateY(0) scale(1.15, 0.84);
-  }
-  45% {
-    transform: translateY(-34%) scale(0.92, 1.1) rotate(-12deg);
-  }
-  65% {
-    transform: translateY(-34%) rotate(12deg);
-  }
-  85% {
-    transform: translateY(0) scale(1.1, 0.9) rotate(0deg);
-  }
-  100% {
-    transform: translateY(0) scale(1, 1);
-  }
-}
-
-@keyframes pet-rock-shrug {
-  0%,
-  100% {
-    transform: scale(1, 1) rotate(0deg);
-  }
-  30% {
-    transform: scale(1.06, 0.92) rotate(-6deg);
-  }
-  60% {
-    transform: scale(1.06, 0.92) rotate(6deg);
-  }
-}
-
-@keyframes pet-rock-ping-in {
-  from {
-    opacity: 0;
-    transform: scale(0.4) translateY(20%);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-@keyframes pet-rock-ping-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.08);
-  }
+.pet-rock-fade-in { animation: pet-rock-fade-in 0.8s ease both; }
+@keyframes pet-rock-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pet-rock-wobble,
-  .pet-rock-bounce,
-  .pet-rock-wiggle,
-  .pet-rock-nibble,
-  .pet-rock-try,
-  .pet-rock-cheer,
-  .pet-rock-shrug,
-  .pet-rock-waddle-body,
-  .pet-rock-step-left,
-  .pet-rock-step-right,
-  .pet-rock-ping {
-    animation: none;
-  }
-
-  .pet-rock-cushion {
-    transition: none;
+  .pet-rock-scene *,
+  .pet-rock-scene *::before,
+  .pet-rock-scene *::after,
+  .pet-rock-fx {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
