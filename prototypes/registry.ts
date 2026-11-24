@@ -12,6 +12,14 @@ export type Prototype = {
 
 export const prototypes: Prototype[] = [
   {
+    slug: "pet-rock",
+    title: "Pet rock room",
+    description:
+      "A first playable slice of a pet rock game: care for one baby-brained rock when it pings you for water, food, or scratches, and slowly teach it to rearrange its room.",
+    date: "2026-11-24",
+    status: "draft",
+  },
+  {
     slug: "example",
     title: "Weekly coaching check-in",
     description:
