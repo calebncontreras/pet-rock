@@ -545,7 +545,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               <button
                 type="button"
                 aria-label="Music note keepsake. Tap to replay his song."
-                onClick={() => dispatch({ type: "replaySong", seed: g.seed })}
+                onClick={() => dispatch({ type: "replaySong", seed: g.seed, kind: g.kind })}
                 className="absolute top-1/2 left-1/2 min-h-tap min-w-tap -translate-x-1/2 -translate-y-1/2 rounded-full focus-visible:outline-3 focus-visible:outline-primary"
               >
                 <span className="absolute inset-0 m-auto block" style={{ width: "9cqmin", height: "7cqmin" }}>

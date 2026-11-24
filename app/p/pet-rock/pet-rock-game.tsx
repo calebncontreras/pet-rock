@@ -694,8 +694,8 @@ function KeepsakeShelf({ state, level, dispatch }: { state: State; level: number
                 disabled={!latest}
                 onClick={() => {
                   if (!latest) return;
-                  if (isNew) dispatch({ type: "seenKind", kind });
-                  if (song) dispatch({ type: "replaySong", seed: latest.seed });
+                  if (song) dispatch({ type: "replaySong", seed: latest.seed, kind });
+                  else if (isNew) dispatch({ type: "seenKind", kind });
                 }}
                 aria-label={latest ? `${giftCopy[kind].title}${owned.length > 1 ? `, ${owned.length} of them` : ""}${song ? ". Tap to replay." : ""}` : unlocked ? `${giftCopy[kind].title}: not yet` : `Locked until smarts level ${UNLOCK_LEVEL[kind]}`}
                 className={cn(

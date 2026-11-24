@@ -332,7 +332,7 @@ export type Action =
   | { type: "awayGift"; gift: Omit<Gift, "id" | "day"> }
   | { type: "openGift" }
   | { type: "closeGift"; name: string; hue: number; saturate: number }
-  | { type: "replaySong"; seed: number }
+  | { type: "replaySong"; seed: number; kind: GiftKind }
   | { type: "seenKind"; kind: GiftKind }
   | { type: "dress"; target: RockId; item: OutfitId }
   | { type: "undress"; target: RockId; item: OutfitId }
@@ -889,7 +889,13 @@ export function reducer(state: State, action: Action): State {
       };
     }
     case "replaySong":
-      return { ...state, song: { nonce: state.song.nonce + 1, seed: action.seed }, anim: state.task ? state.anim : "bop", animKey: state.animKey + 1 };
+      return {
+        ...state,
+        song: { nonce: state.song.nonce + 1, seed: action.seed },
+        newKinds: state.newKinds.filter((k) => k !== action.kind),
+        anim: state.task ? state.anim : "bop",
+        animKey: state.animKey + 1,
+      };
     case "seenKind":
       return { ...state, newKinds: state.newKinds.filter((k) => k !== action.kind) };
 
