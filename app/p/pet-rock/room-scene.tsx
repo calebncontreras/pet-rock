@@ -1,15 +1,34 @@
+"use client";
+
 import Image from "next/image";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { cn } from "@/components/ui/cn";
 import {
   needCopy,
+  ROCK_FALLBACK_SRC,
   ROCK_NAME,
   ROCK_SRC,
   type Anim,
   type CushionSpot,
   type Need,
 } from "./game";
-import styles from "./pet-rock.module.css";
+import "./pet-rock.css";
+
+const styles = {
+  wobble: "pet-rock-wobble",
+  action: "pet-rock-action",
+  bounce: "pet-rock-bounce",
+  wiggle: "pet-rock-wiggle",
+  nibble: "pet-rock-nibble",
+  try: "pet-rock-try",
+  cheer: "pet-rock-cheer",
+  shrug: "pet-rock-shrug",
+  waddleBody: "pet-rock-waddle-body",
+  stepLeft: "pet-rock-step-left",
+  stepRight: "pet-rock-step-right",
+  ping: "pet-rock-ping",
+  cushion: "pet-rock-cushion",
+} as const;
 
 const cushionPlacement: Record<CushionSpot, CSSProperties> = {
   start: { left: "70%", bottom: "11%", transform: "rotate(0deg)" },
@@ -32,6 +51,7 @@ export function RoomScene({
   ping: Need | null;
   onAnimationEnd: () => void;
 }) {
+  const [rockSrc, setRockSrc] = useState(ROCK_SRC);
   return (
     <div className="relative aspect-[16/11] w-full overflow-hidden rounded-brand border border-line bg-violet-50">
       <RoomBackdrop />
@@ -57,21 +77,71 @@ export function RoomScene({
           <div
             key={animKey}
             className={cn(styles.action, anim !== "idle" && styles[anim])}
-            onAnimationEnd={onAnimationEnd}
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget) onAnimationEnd();
+            }}
           >
-            <Image
-              src={ROCK_SRC}
-              alt={`${ROCK_NAME}, a purple pet rock`}
-              width={166}
-              height={172}
-              priority
-              unoptimized
-              className="h-auto w-full select-none"
-              draggable={false}
+            <RockArt
+              src={rockSrc}
+              waddling={anim === "try"}
+              onError={() => setRockSrc(ROCK_FALLBACK_SRC)}
             />
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Where the body copy is cut; the limb strips start a little higher so they overlap and hide the seam. */
+const BODY_CUT = "84%";
+const LIMB_TOP = "82%";
+
+function RockArt({
+  src,
+  waddling,
+  onError,
+}: {
+  src: string;
+  waddling: boolean;
+  onError: () => void;
+}) {
+  const imageProps = {
+    src,
+    width: 480,
+    height: 483,
+    unoptimized: true,
+    draggable: false,
+    onError,
+    className: "h-auto w-full select-none",
+  };
+
+  // Clipped copies only exist mid-waddle, so the resting rock never shows clip seams.
+  if (!waddling) {
+    return <Image {...imageProps} alt={`${ROCK_NAME}, a teal clay pet rock`} priority />;
+  }
+
+  return (
+    <div className={cn("relative", styles.waddleBody)}>
+      <Image
+        {...imageProps}
+        alt={`${ROCK_NAME}, a teal clay pet rock`}
+        style={{ clipPath: `inset(0 0 calc(100% - ${BODY_CUT}) 0)` }}
+      />
+      <Image
+        {...imageProps}
+        alt=""
+        aria-hidden
+        className={cn(imageProps.className, "absolute inset-0", styles.stepLeft)}
+        style={{ clipPath: `inset(${LIMB_TOP} 50% 0 0)` }}
+      />
+      <Image
+        {...imageProps}
+        alt=""
+        aria-hidden
+        className={cn(imageProps.className, "absolute inset-0", styles.stepRight)}
+        style={{ clipPath: `inset(${LIMB_TOP} 0 0 50%)` }}
+      />
     </div>
   );
 }

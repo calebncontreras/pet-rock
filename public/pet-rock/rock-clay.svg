@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 14 172 176" role="img" aria-label="A teal clay pet rock with oval eyes">
+  <!-- Fallback art, shown only if rock-clay.png fails to load. -->
+  <g fill="#2a8e9a">
+    <ellipse cx="34" cy="166" rx="17" ry="16" />
+    <ellipse cx="166" cy="166" rx="17" ry="16" />
+  </g>
+
+  <path d="M52 44 Q53 28 72 27 L132 25 Q151 26 152 44 L161 138 Q163 170 140 175 L62 175 Q38 171 40 138 Z" fill="#319fab" />
+  <path d="M52 44 Q53 28 72 27 L132 25 Q151 26 152 44 Q130 50 102 49 Q74 49 52 44 Z" fill="#45b1bb" />
+  <path d="M64 30 Q68 52 60 70" fill="none" stroke="#26838e" stroke-width="3" stroke-linecap="round" />
+  <path d="M40 138 Q38 100 50 70 L47 140 Z" fill="#2a8e9a" />
+  <path d="M161 138 Q163 100 152 70 L156 140 Z" fill="#2a8e9a" />
+
+  <g fill="#319fab" stroke="#26838e" stroke-width="1.5">
+    <path d="M60 118 Q61 108 74 108 Q88 108 90 120 L92 170 Q92 184 76 184 Q58 184 58 170 Z" />
+    <path d="M110 120 Q112 108 126 108 Q139 108 140 118 L142 170 Q142 184 124 184 Q108 184 108 170 Z" />
+  </g>
+  <g fill="none" stroke="#26838e" stroke-width="1.5" stroke-linecap="round">
+    <path d="M70 176 Q71 182 74 183" />
+    <path d="M80 176 Q81 182 84 183" />
+    <path d="M118 176 Q119 182 122 183" />
+    <path d="M128 176 Q129 182 132 183" />
+  </g>
+
+  <g fill="#f3efe6">
+    <circle cx="66" cy="40" r="3" /><circle cx="122" cy="34" r="2.2" /><circle cx="140" cy="38" r="3.6" />
+    <circle cx="58" cy="84" r="2.4" /><circle cx="68" cy="100" r="4" /><circle cx="140" cy="96" r="2.6" />
+    <circle cx="150" cy="120" r="1.8" /><circle cx="100" cy="124" r="3.2" /><circle cx="94" cy="148" r="2" />
+    <circle cx="104" cy="160" r="3.4" /><circle cx="70" cy="140" r="1.8" /><circle cx="130" cy="150" r="2.2" />
+    <circle cx="48" cy="120" r="1.6" /><circle cx="112" cy="100" r="1.4" /><circle cx="34" cy="160" r="2" />
+    <circle cx="170" cy="170" r="1.6" /><circle cx="80" cy="64" r="1.4" /><circle cx="134" cy="64" r="1.6" />
+  </g>
+  <g fill="#2b419e">
+    <circle cx="80" cy="36" r="2.6" /><circle cx="134" cy="44" r="2.2" /><circle cx="62" cy="96" r="3.4" />
+    <circle cx="74" cy="92" r="2" /><circle cx="146" cy="108" r="3" /><circle cx="108" cy="132" r="2.4" />
+    <circle cx="88" cy="160" r="2.8" /><circle cx="120" cy="164" r="2" /><circle cx="78" cy="128" r="2" />
+    <circle cx="136" cy="130" r="3" /><circle cx="54" cy="150" r="2.2" /><circle cx="162" cy="160" r="2.4" />
+    <circle cx="30" cy="170" r="1.8" /><circle cx="100" cy="110" r="1.6" /><circle cx="126" cy="84" r="1.6" />
+  </g>
+
+  <g fill="#f8f6f0" stroke="#22378e" stroke-width="3">
+    <ellipse cx="88" cy="76" rx="8.5" ry="15" />
+    <ellipse cx="118" cy="76" rx="8.5" ry="15" />
+  </g>
+</svg>

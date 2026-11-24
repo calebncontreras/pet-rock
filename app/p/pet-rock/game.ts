@@ -1,7 +1,8 @@
 // All state is local and illustrative. Nothing here is persisted or sent anywhere.
 
 export const ROCK_NAME = "Pebble";
-export const ROCK_SRC = "/pet-rock/rock-purple.svg";
+export const ROCK_SRC = "/pet-rock/rock-clay.png";
+export const ROCK_FALLBACK_SRC = "/pet-rock/rock-clay.svg";
 
 export type Need = "water" | "food" | "scratches";
 export type Anim = "idle" | "bounce" | "wiggle" | "nibble" | "try" | "cheer" | "shrug";
