@@ -61,6 +61,24 @@ const SILL: Pt[] = [
 ];
 const POUCH: Pt = { x: 94, y: 61 };
 const HATBOX: Pt = { x: 89, y: 80 };
+/** Portrait stages: the sill is too thin for two 48px items, so they stack and the hat box sits on the wall ledge. */
+const SILL_NARROW: Pt[] = [
+  { x: 89.75, y: 49 },
+  { x: 89.75, y: 64.5 },
+  { x: 89.75, y: 80 },
+];
+const POUCH_NARROW: Pt = { x: 89.75, y: 95.5 };
+const HATBOX_NARROW: Pt = { x: 68, y: 31 };
+const BED_NARROW: Pt = { x: 62, y: 85 };
+
+/** Hit-box sizes in cqmin (min px where the element has one); rock height is width × 1.23. */
+const ROCK_RATIO = 1.23;
+const MAIN_W = 30;
+const SIB_W = 16.5;
+const DISH_SIZE = { w: 22, h: 11, min: 48 };
+const SIB_NUDGES: Pt[] = Array.from({ length: 21 }, (_, i) => (i - 10) * 4)
+  .flatMap((dx) => [0, -6, 6, -12, 12, -18, -24, -30].map((dy) => ({ x: dx, y: dy })))
+  .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
 const CUSHION: Record<CushionSpot, Pt & { rotate?: number }> = {
   start: { x: 30, y: 52 },
   target: { x: 11, y: 54 },
@@ -76,6 +94,9 @@ const DOUBLE_TAP_MS = 350;
 
 const at = (p: Pt, z?: number): CSSProperties => ({ left: `${p.x}%`, top: `${p.y}%`, zIndex: z ?? Math.round(p.y * 2) });
 const clampX = (x: number) => Math.max(8, Math.min(74, x));
+
+type Box = { l: number; t: number; r: number; b: number };
+const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
 
 type Fx = { id: number; kind: "heart" | "sparkle" | "drop" | "fleck"; x: number; y: number; dx?: number; dy?: number; cls?: string };
 type Drag =
@@ -100,6 +121,17 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const [warming, setWarming] = useState<number | null>(null);
   const lastTap = useRef<Record<number, number>>({});
   const lastNudge = useRef(0);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setSize({ w: entry.contentRect.width, h: entry.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const narrow = size.w > 0 && size.w < size.h;
+  const sillSpots = narrow ? SILL_NARROW : SILL;
 
   const walking = arrived !== state.rockSpot;
   const taskKey = state.task ? `${state.task.kind}-${"foodId" in state.task ? state.task.foodId : ""}` : "";
@@ -274,7 +306,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
       return () => window.clearTimeout(t);
     }
     const r = stage.getBoundingClientRect();
-    const from = SILL[flying.slot];
+    const from = (r.width < r.height ? SILL_NARROW : SILL)[flying.slot];
     const dx = ((from.x - FOOD_DROP.x) / 100) * r.width;
     const dy = ((from.y - FOOD_DROP.y) / 100) * r.height;
     const lift = r.height * 0.32;
@@ -364,7 +396,9 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const night = part === "night";
   const t = timeOfDay(state.clock);
   const stage = growthStage(state.growth);
-  const main = SPOTS[state.rockSpot];
+  const bed = narrow ? BED_NARROW : BED;
+  const bedSize = narrow ? { width: "38cqmin", height: "19cqmin" } : { width: "44cqmin", height: "22cqmin" };
+  const main = state.rockSpot === "bed" && narrow ? { ...SPOTS.bed, x: BED_NARROW.x } : SPOTS[state.rockSpot];
   const mainZ = state.rockSpot === "bed" ? Math.round(BED.y * 2) - 2 : Math.round(main.y * 2);
   const dryness = state.hibernating ? 0 : Math.max(0, (20 - state.meters.water) / 20);
   const asleep = state.sleep === "asleep";
@@ -373,11 +407,46 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const dropped = state.food.find((f) => f.phase === "dropped");
   const decorations = state.keepsakes.slice(-5);
 
-  const siblingSpot = (s: Sibling, i: number): Pt => {
-    if (asleep || state.sleep === "settling") return SIBLING_BED[i % 3];
-    const o = SIBLING_OFFSETS[s.slot % 3];
-    return { x: clampX(main.x + o.x), y: Math.max(64, Math.min(95, main.y + o.y)) };
+  // Hit boxes in stage % (x center, y feet), so siblings never land on Pebble or the water dish.
+  const cq = size.w ? Math.min(size.w, size.h) / 100 : 0;
+  const footBox = (p: Pt, wPx: number, hPx: number): Box => {
+    const w = (wPx / size.w) * 100;
+    const h = (hPx / size.h) * 100;
+    return { l: p.x - w / 2, r: p.x + w / 2, t: p.y - h, b: p.y };
   };
+  const placeSiblings = (): Pt[] => {
+    const inBed = asleep || state.sleep === "settling";
+    const preferred = hatched.map((s, i) => {
+      if (inBed) return SIBLING_BED[i % 3];
+      const o = SIBLING_OFFSETS[s.slot % 3];
+      return { x: clampX(main.x + o.x), y: Math.max(64, Math.min(95, main.y + o.y)) };
+    });
+    if (!cq) return preferred;
+    const sibW = SIB_W * cq;
+    const sibH = sibW * ROCK_RATIO;
+    const half = ((sibW / size.w) * 100) / 2;
+    const blocked: Box[] = [
+      footBox(main, MAIN_W * cq, MAIN_W * cq * ROCK_RATIO),
+      footBox(DISH, Math.max(DISH_SIZE.min, DISH_SIZE.w * cq), Math.max(DISH_SIZE.min, DISH_SIZE.h * cq)),
+    ];
+    return preferred.map((want) => {
+      let best = want;
+      let bestHit = Infinity;
+      for (const n of SIB_NUDGES) {
+        const p = { x: Math.max(3 + half, Math.min(78 - half, want.x + n.x)), y: Math.max(56, Math.min(96, want.y + n.y)) };
+        const box = footBox(p, sibW, sibH);
+        const hit = blocked.reduce((sum, b) => sum + overlap(box, b), 0);
+        if (hit < bestHit) {
+          best = p;
+          bestHit = hit;
+        }
+        if (hit === 0) break;
+      }
+      blocked.push(footBox(best, sibW, sibH));
+      return best;
+    });
+  };
+  const siblingSpots = placeSiblings();
 
   return (
     <div
@@ -413,7 +482,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         aria-label="Lamp. Tap for warm light."
         onClick={() => dispatch({ type: "sunbeam" })}
         className="absolute rounded-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        style={{ left: "84%", top: "2%", width: "12%", height: "26%", zIndex: 2 }}
+        style={{ left: "84%", top: "2%", width: "12%", height: "26%", minWidth: 44, minHeight: 44, zIndex: 2 }}
       >
         <LampArt lit={night || part === "dusk"} />
       </button>
@@ -498,7 +567,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         onPointerEnter={(e) => e.pointerType === "mouse" && bedNudge()}
         onPointerMove={(e) => e.pointerType !== "mouse" && e.buttons && bedNudge()}
         className="absolute -translate-x-1/2 -translate-y-full rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        style={{ ...at(BED, Math.round(BED.y * 2) - 12), width: "44cqmin", height: "22cqmin" }}
+        style={{ ...at(bed, Math.round(BED.y * 2) - 12), ...bedSize }}
       >
         <span
           className="pet-rock-bed-shimmer pointer-events-none absolute -inset-[12%] rounded-full bg-amber-200 blur-md"
@@ -509,7 +578,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
           <DogBedBack />
         </span>
       </button>
-      <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-full" style={{ ...at(BED, Math.round(BED.y * 2) + 2), width: "44cqmin", height: "22cqmin" }} aria-hidden>
+      <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-full" style={{ ...at(bed, Math.round(BED.y * 2) + 2), ...bedSize }} aria-hidden>
         <DogBedFront />
       </div>
 
@@ -606,7 +675,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
 
       {/* Hatched siblings */}
       {hatched.map((s, i) => {
-        const p = siblingSpot(s, i);
+        const p = siblingSpots[i];
         const sleepy = asleep || state.hibernating || state.sleep === "settling";
         return (
           <div
@@ -739,9 +808,9 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
           <g filter="url(#pr-wash)">
             <rect x="2" y="0" width="98" height="100" rx="6" className="fill-orange-100" />
-            <rect x="2" y="20" width="98" height="4" className="fill-orange-200/80" />
-            <rect x="2" y="46" width="98" height="4" className="fill-orange-200/80" />
-            <rect x="2" y="78" width="98" height="4" className="fill-orange-200/80" />
+            {(narrow ? [24, 48, 72] : [20, 46, 78]).map((y) => (
+              <rect key={y} x="2" y={y} width="98" height="4" className="fill-orange-200/80" />
+            ))}
           </g>
         </svg>
       </div>
@@ -760,7 +829,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               }
             }}
             className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-primary"
-            style={{ ...at(SILL[f.slot], 310), minWidth: 48, minHeight: 48, width: "14cqmin", height: "12cqmin" }}
+            style={{ ...at(sillSpots[f.slot], 310), minWidth: 48, minHeight: 48, width: "14cqmin", height: "12cqmin" }}
           >
             <span key={wiggle?.id === `food-${f.id}` ? wiggle.key : 0} className={cn("block", wiggle?.id === `food-${f.id}` && "pet-rock-hint-wiggle")} style={{ width: "12cqmin", height: "9cqmin" }}>
               <FoodArt kind={f.kind} />
@@ -773,7 +842,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         aria-label="Pebble pouch. Tap to see the adopt-a-baby-rock sheet."
         onClick={handlers.onOpenPouch}
         className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-primary"
-        style={{ ...at(POUCH, 310), minWidth: 48, minHeight: 48, width: "14cqmin", height: "14cqmin" }}
+        style={{ ...at(narrow ? POUCH_NARROW : POUCH, 310), minWidth: 48, minHeight: 48, width: "14cqmin", height: "14cqmin" }}
       >
         <PouchArt />
       </button>
@@ -783,7 +852,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         aria-expanded={handlers.drawerOpen}
         onClick={handlers.onToggleDrawer}
         className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-primary"
-        style={{ ...at(HATBOX, 310), minWidth: 48, minHeight: 48, width: "17cqmin", height: "17cqmin" }}
+        style={{ ...at(narrow ? HATBOX_NARROW : HATBOX, 310), minWidth: 48, minHeight: 48, width: "17cqmin", height: "17cqmin" }}
       >
         <HatBoxArt open={handlers.drawerOpen} />
       </button>
