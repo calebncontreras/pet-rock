@@ -89,8 +89,11 @@ const HIT_W = 0.8;
 const HIT_H = 0.9;
 /** ~57% of the old 29cqmin so he reads as a little pebble in a big bowl. */
 const MAIN_W = 16.5;
-/** Siblings stay about 55% of Pebble. */
-const SIB_W = 9.1;
+/**
+ * Sibling sprite width (~47% of Pebble). Hit boxes still clamp to MIN_HIT / 44px, but the
+ * painted rock inside stays visibly smaller than his.
+ */
+const SIB_W = 7.8;
 /** 44px on a 280px stage — hit boxes never shrink below this. */
 const MIN_HIT = 15.8;
 const SIB_NUDGES: Pt[] = Array.from({ length: 41 }, (_, i) => (i - 20) * 2)
@@ -226,11 +229,14 @@ export type SceneHandlers = {
 };
 
 let fxId = 0;
-/** Parking feet during the away-gift walk so siblings stay off Pebble's gift↔home path. */
+/**
+ * Parking feet during the away-gift walk. Chosen so each MIN_HIT box clears the dog bed,
+ * water dish, gift↔home walk envelope, and the other park spots (verified at 15.8% hit size).
+ */
 const SIB_PARK: Pt[] = [
-  { x: 30, y: 44 },
-  { x: 78, y: 44 },
-  { x: 38, y: 38 },
+  { x: 54, y: 30 },
+  { x: 70, y: 34 },
+  { x: 54, y: 46 },
 ];
 
 export function Terrarium({ state, dispatch, handlers, children }: { state: State; dispatch: Dispatch<Action>; handlers: SceneHandlers; children?: ReactNode }) {
@@ -589,18 +595,17 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     if (giftPark) {
       const giftPt = SPOTS.gift;
       const homePt = SPOTS.home;
-      // Block the full gift↔home corridor plus a tall pad — MIN_HIT boxes are ~16% tall.
-      blocked.push(padBox(rockBox(giftPt, MAIN_W * depth(giftPt.y)), 4));
-      blocked.push(padBox(rockBox(homePt, MAIN_W * depth(homePt.y)), 4));
+      // Block his gift↔home walk envelope (short path; MIN_HIT tops sit near y≈52).
+      blocked.push(padBox(rockBox(giftPt, MAIN_W * depth(giftPt.y)), 3));
+      blocked.push(padBox(rockBox(homePt, MAIN_W * depth(homePt.y)), 3));
       blocked.push({
-        l: Math.min(giftPt.x, homePt.x) - 16,
-        r: Math.max(giftPt.x, homePt.x) + 16,
-        t: Math.min(giftPt.y, homePt.y) - 28,
-        b: Math.max(giftPt.y, homePt.y) + 10,
+        l: Math.min(giftPt.x, homePt.x) - 10,
+        r: Math.max(giftPt.x, homePt.x) + 10,
+        t: Math.min(giftPt.y, homePt.y) - 18,
+        b: Math.max(giftPt.y, homePt.y) + 6,
       });
-      // Also block the visual mid-path when an early close reverses him mid-waddle.
       const mid = { x: (giftPt.x + homePt.x) / 2, y: (giftPt.y + homePt.y) / 2 };
-      blocked.push(padBox(rockBox(mid, MAIN_W * depth(mid.y)), 5));
+      blocked.push(padBox(rockBox(mid, MAIN_W * depth(mid.y)), 3));
     }
     const avoid = padBox(rock, 3);
     return preferred.map((want, i) => {

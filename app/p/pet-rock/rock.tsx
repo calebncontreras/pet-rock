@@ -264,7 +264,7 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
                 }}
                 aria-hidden
               />
-              <div className="absolute inset-0" style={spriteStyle}>
+              <div className={cn("absolute inset-0", hibernating && "pet-rock-curled-body")} style={spriteStyle}>
                 {body()}
 
                 {hibernating && !wet && mode === "watercolor" && facing === "front" ? (
