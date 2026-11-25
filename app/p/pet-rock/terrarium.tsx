@@ -44,9 +44,9 @@ const SPOTS: Record<RockSpot, Pt> = {
   gift: { x: 54, y: 70 },
   /**
    * Away-return wave: clear mid-moss so the whole body and stubby arm read above the
-   * front-moss occluder and below the away toast (verified clear of bed/dish at MAIN_W).
+   * front-moss occluder and below the compact away toast (clear at 320–1280 with MAIN_W).
    */
-  front: { x: 62, y: 58 },
+  front: { x: 64, y: 63 },
   wanderA: { x: 66, y: 46 },
   wanderB: { x: 42, y: 46 },
 };
@@ -234,8 +234,8 @@ const at = (p: Pt, z?: number): CSSProperties => ({ left: `${p.x}%`, top: `${p.y
 type Box = { l: number; t: number; r: number; b: number };
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
 
-/** Away-toast band (scene %): keep his body clear of the notice at narrow widths. */
-const TOAST_KEEP: Box = { l: 6, r: 94, t: 0, b: 17 };
+/** Away-toast band (scene %): compact top pill — keep his body clear at narrow widths. */
+const TOAST_KEEP: Box = { l: 6, r: 94, t: 0, b: 14 };
 /** Painted food bowl keep-out around the drop point. */
 const FOOD_KEEP: Box = { l: FOOD_DROP.x - 7, r: FOOD_DROP.x + 7, t: FOOD_DROP.y - 9, b: FOOD_DROP.y + 2 };
 
@@ -288,15 +288,43 @@ const clampFollowFeet = (want: Pt, extra: Box[] = []): Pt => {
   return { x: Math.round(best.x * 10) / 10, y: Math.round(best.y * 10) / 10 };
 };
 
+/** If the straight line to `to` crosses the bed, pick a clear waypoint around it. */
+const bedDetour = (from: Pt, to: Pt, extra: Box[]): Pt | null => {
+  const bed = padBox(BED_HIT, 1.5);
+  if (!pathHits(from, to, bed)) return null;
+  const midX = (BED_HIT.l + BED_HIT.r) / 2;
+  const midY = (BED_HIT.t + BED_HIT.b) / 2;
+  const candidates = [
+    { x: midX, y: BED_HIT.b + 5 },
+    { x: BED_HIT.r + 5, y: midY },
+    { x: BED_HIT.l - 5, y: midY },
+    { x: midX, y: BED_HIT.b + 8 },
+    { x: BED_HIT.r + 7, y: BED_HIT.b + 4 },
+    { x: BED_HIT.l - 7, y: BED_HIT.b + 4 },
+  ].map((p) => clampFollowFeet(p, extra));
+  let best = candidates[0];
+  let bestScore = Infinity;
+  for (const c of candidates) {
+    const score = Math.hypot(c.x - from.x, c.y - from.y) + Math.hypot(c.x - to.x, c.y - to.y);
+    if (score < bestScore && !pathHits(from, c, bed)) {
+      best = c;
+      bestScore = score;
+    }
+  }
+  return Math.hypot(best.x - from.x, best.y - from.y) > 1.5 ? best : null;
+};
+
 /** Step toward `goal`, steering around blockers so clamp doesn't snap him backward into a pocket. */
 const followStep = (prev: Pt, goal: Pt, step: number, extra: Box[]): Pt => {
   const dist = Math.hypot(goal.x - prev.x, goal.y - prev.y);
   if (dist <= 0.01) return prev;
+  const aroundBed = pathHits(prev, goal, padBox(BED_HIT, 1.5));
   const ang = Math.atan2(goal.y - prev.y, goal.x - prev.x);
   const goalDist = dist;
   let best = prev;
   let bestScore = goalDist;
-  for (const bias of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6]) {
+  const biases = aroundBed ? [0.85, -0.85, 1.3, -1.3, 0.45, -0.45, 1.8, -1.8, 0] : [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6];
+  for (const bias of biases) {
     const a = ang + bias;
     const raw = { x: prev.x + Math.cos(a) * step, y: prev.y + Math.sin(a) * step };
     const cleared = clampFollowFeet(raw, extra);
@@ -325,13 +353,13 @@ export type SceneHandlers = {
 
 let fxId = 0;
 /**
- * Parking feet during the away-gift walk. Chosen so each MIN_HIT box clears the dog bed,
- * water dish, gift↔home walk envelope, and the other park spots (verified at 15.8% hit size).
+ * Parking feet during the away-gift / finger-lead walk. Clear of the dog bed, dish,
+ * gift↔home envelope, and center lead paths like (58,44) — slot 2 stays up-back, not mid-moss.
  */
 const SIB_PARK: Pt[] = [
-  { x: 54, y: 30 },
-  { x: 70, y: 34 },
-  { x: 54, y: 46 },
+  { x: 52, y: 28 },
+  { x: 72, y: 32 },
+  { x: 38, y: 30 },
 ];
 
 export function Terrarium({ state, dispatch, handlers, children }: { state: State; dispatch: Dispatch<Action>; handlers: SceneHandlers; children?: ReactNode }) {
@@ -348,6 +376,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const [flowSeen, setFlowSeen] = useState(false);
   /** One-tick snap after parking so siblings teleport beside him instead of easing through his box. */
   const [returnSnap, setReturnSnap] = useState(false);
+  /** Hold siblings in park briefly after a lead so their return can snap instead of easing through each other. */
+  const [leadParkHold, setLeadParkHold] = useState(false);
   const lastTap = useRef<Record<number, number>>({});
   const lastNudge = useRef(0);
 
@@ -393,8 +423,10 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     setFlowSeen(false);
   }
   const giftPark = giftFlow || parkHold;
-  /** While finger-leading, park siblings off the moss so his body-box clamp can path without trapping him. */
-  const followPark = !!finger?.active || followMoving;
+  const leadActive = !!finger?.active || followMoving;
+  if (leadActive && !leadParkHold) setLeadParkHold(true);
+  /** While finger-leading (and briefly after), park siblings off the moss. */
+  const followPark = leadActive || leadParkHold;
   const sibPark = giftPark || followPark;
   const sibEase = !sibPark && !returnSnap;
 
@@ -407,6 +439,16 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     }, MOVE_MS + 80);
     return () => window.clearTimeout(t);
   }, [giftFlow, parkHold]);
+
+  // After a finger-lead ends, hold park a beat then snap-return so siblings don't ease through each other.
+  useEffect(() => {
+    if (leadActive || !leadParkHold) return;
+    const t = window.setTimeout(() => {
+      setLeadParkHold(false);
+      setReturnSnap(true);
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [leadActive, leadParkHold]);
 
   useEffect(() => {
     if (!returnSnap) return;
@@ -514,18 +556,18 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     f.lastTick = now;
     const extra = followBlockedRef.current;
     const target = clampFollowFeet(f.target, extra);
-    const dx = target.x - prev.x;
-    const dy = target.y - prev.y;
-    const dist = Math.hypot(dx, dy);
+    // Route around the bed when the finger target sits past it — don't stop at the bed edge.
+    const via = bedDetour(prev, target, extra) ?? target;
+    const endDist = Math.hypot(target.x - prev.x, target.y - prev.y);
     const reduced = prefersReducedMotion();
     let next = prev;
     let moving = false;
-    if (dist > FOLLOW_ARRIVE) {
+    if (endDist > FOLLOW_ARRIVE) {
       if (reduced) {
-        next = target;
+        next = via;
       } else {
-        const step = Math.min(dist, FOLLOW_SPEED * dt);
-        next = followStep(prev, target, step, extra);
+        const step = Math.min(Math.hypot(via.x - prev.x, via.y - prev.y) || endDist, FOLLOW_SPEED * dt);
+        next = followStep(prev, via, step, extra);
       }
       moving = Math.hypot(next.x - prev.x, next.y - prev.y) > 0.04;
     }
@@ -533,7 +575,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     followFeetRef.current = next;
     paintRockFeet(next);
     const fingerStill = now - f.lastFingerMove >= FOLLOW_STOP_MS;
-    const looking = !moving && fingerStill && dist <= FOLLOW_ARRIVE * 1.4;
+    const looking = !moving && fingerStill && endDist <= FOLLOW_ARRIVE * 1.4;
     if (moving !== f.wasMoving || looking !== f.wasLooking || now - f.lastReact > 90) {
       f.wasMoving = moving;
       f.wasLooking = looking;
@@ -918,8 +960,9 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     const avoid = padBox(rock, 3);
     return preferred.map((want, i) => {
       const from = heldSibs.spots[i];
+      // Resolve each sibling against prior ones (padded) so return parks don't graze by ~10px².
       const best = placeClear(want, sibBox, blocked, SIB_NUDGES, undefined, { from, avoidPath: avoid });
-      blocked.push(sibBox(best));
+      blocked.push(padBox(sibBox(best), 2));
       return best;
     });
   };

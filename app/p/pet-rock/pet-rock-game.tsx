@@ -426,20 +426,27 @@ export function PetRockGame() {
 }
 
 function AwayToast({ kind, onOpen }: { kind: GiftKind; onOpen: () => void }) {
+  const full = `While you were away, ${giftCopy[kind].away}. Tap to see.`;
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="pet-rock-toast absolute top-[3%] left-1/2 flex min-h-tap max-w-[92%] -translate-x-1/2 items-center gap-3 rounded-full border border-orange-200 bg-orange-50/95 py-2 pr-5 pl-3 text-left text-base text-ink shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      title={full}
+      aria-label={full}
+      className="pet-rock-toast absolute top-[2%] left-1/2 flex min-h-tap max-w-[min(94%,420px)] -translate-x-1/2 items-center gap-2 rounded-full border border-orange-200 bg-orange-50/95 py-1 pr-2.5 pl-1.5 text-left text-sm leading-none text-ink shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary sm:max-w-[92%] sm:gap-3 sm:py-2 sm:pr-5 sm:pl-3 sm:text-base sm:leading-snug"
       style={{ zIndex: 440 }}
     >
-      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-100">
-        <span className="h-6 w-6">
+      <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rose-100 sm:h-9 sm:w-9">
+        <span className="h-4 w-4 sm:h-6 sm:w-6">
           <GiftArt kind={kind === "eggPebble" ? "eggPebble" : kind} seed={1} small />
         </span>
-        <span className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-white bg-rose-400" aria-hidden />
+        <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-white bg-rose-400 sm:h-3.5 sm:w-3.5" aria-hidden />
       </span>
-      <span>
+      {/* Compact single-line on phones so the pill never covers the wave scene. */}
+      <span className="min-w-0 whitespace-nowrap sm:hidden">
+        <span className="font-semibold">Away gift.</span> <span className="text-ink-muted">Tap to see.</span>
+      </span>
+      <span className="hidden min-w-0 sm:inline">
         <span className="font-semibold">While you were away, {giftCopy[kind].away}.</span> <span className="text-ink-muted">Tap to see.</span>
       </span>
     </button>
