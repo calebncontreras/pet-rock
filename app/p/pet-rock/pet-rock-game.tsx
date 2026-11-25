@@ -446,9 +446,9 @@ function GiftMoment({ kind, seed }: { kind: GiftKind; seed: number }) {
       <div
         role="dialog"
         aria-label={giftCopy[kind].title}
-        className="pet-rock-pop absolute top-[5%] left-1/2 w-[min(78%,360px)] -translate-x-1/2 rounded-[28px] bg-amber-50 p-4 shadow-xl"
-        style={{ zIndex: 430, boxShadow: "inset 0 0 40px rgb(251 191 36 / 0.35)" }}
-      >
+      className="pet-rock-pop absolute top-[5%] left-1/2 max-h-[90%] w-[min(78%,360px)] -translate-x-1/2 overflow-y-auto rounded-[28px] bg-amber-50 p-4 shadow-xl"
+      style={{ zIndex: 430, boxShadow: "inset 0 0 40px rgb(251 191 36 / 0.35)" }}
+    >
         <div className="mx-auto aspect-[100/66] w-full">
           <GiftArt kind={kind} seed={seed} />
         </div>
@@ -583,7 +583,7 @@ function AdoptSheet({ state, dispatch, onClose }: { state: State; dispatch: Disp
     <div
       role="dialog"
       aria-label="Adopt a baby rock"
-      className="pet-rock-toast absolute inset-x-[4%] bottom-[3%] space-y-3 rounded-2xl border border-orange-200 bg-orange-50/95 p-4 shadow-lg sm:inset-x-[18%]"
+      className="pet-rock-toast absolute inset-x-[4%] bottom-[3%] max-h-[90%] space-y-3 overflow-y-auto rounded-2xl border border-orange-200 bg-orange-50/95 p-4 shadow-lg sm:inset-x-[18%]"
       style={{ zIndex: 450 }}
     >
       <div className="flex items-start justify-between gap-3">

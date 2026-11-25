@@ -136,23 +136,54 @@ const floorCandidates = (want: Pt, step = 1.5): Pt[] => {
 
 const padBox = (b: Box, p: number): Box => ({ l: b.l - p, r: b.r + p, t: b.t - p, b: b.b + p });
 
+/** True if the straight walk from `a` to `b` passes through `box` (sampled). */
+const pathHits = (a: Pt, b: Pt, box: Box) => {
+  for (let i = 1; i <= 5; i++) {
+    const t = i / 6;
+    const x = a.x + (b.x - a.x) * t;
+    const y = a.y + (b.y - a.y) * t;
+    if (x >= box.l && x <= box.r && y >= box.t && y <= box.b) return true;
+  }
+  return false;
+};
+
 /** Pick the nearest spot to `want` whose box clears every blocker; falls back to a full candidate scan. */
-const placeClear = (want: Pt, boxAt: (p: Pt) => Box, blocked: Box[], nudges: Pt[] = SIB_NUDGES, candidates?: Pt[]): Pt => {
+const placeClear = (
+  want: Pt,
+  boxAt: (p: Pt) => Box,
+  blocked: Box[],
+  nudges: Pt[] = SIB_NUDGES,
+  candidates?: Pt[],
+  opts?: { from?: Pt; avoidPath?: Box },
+): Pt => {
   let best = want;
   let bestHit = Infinity;
+  let bestCross = true;
+  let bestDist = Infinity;
+  const from = opts?.from;
+  const avoid = opts?.avoidPath;
   const consider = (p: Pt) => {
     if (!candidates && !inFloor(p)) return false;
     if (p.x < 4 || p.x > 96 || p.y < 8 || p.y > 96) return false;
     const hit = blocked.reduce((sum, b) => sum + overlap(boxAt(p), b), 0);
-    if (hit < bestHit) {
+    const cross = !!(from && avoid && pathHits(from, p, avoid));
+    const dist = Math.hypot(p.x - want.x, p.y - want.y);
+    const better =
+      hit < bestHit ||
+      (hit === bestHit && cross !== bestCross && !cross) ||
+      (hit === bestHit && cross === bestCross && dist < bestDist);
+    if (better) {
       best = p;
       bestHit = hit;
+      bestCross = cross;
+      bestDist = dist;
     }
-    return hit === 0;
+    return hit === 0 && !cross;
   };
   if (consider(want)) return best;
   for (const n of nudges) if (consider({ x: want.x + n.x, y: want.y + n.y })) return best;
   for (const p of candidates ?? floorCandidates(want)) if (consider(p)) return best;
+  // No zero-hit non-crossing spot: still return the least-overlap (preferring non-crossing) pick above.
   return best;
 };
 
@@ -190,6 +221,8 @@ export type SceneHandlers = {
 };
 
 let fxId = 0;
+/** Last sibling feet (stage %), kept across renders so walks can route around Pebble. */
+const lastSibSpots: Record<number, Pt> = {};
 
 export function Terrarium({ state, dispatch, handlers, children }: { state: State; dispatch: Dispatch<Action>; handlers: SceneHandlers; children?: ReactNode }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -503,11 +536,17 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const placeSiblings = (): Pt[] => {
     const inBed = asleep || state.sleep === "settling";
     const preferred = hatched.map((s, i) => (inBed ? SIBLING_BED[i % 3] : { x: main.x + SIBLING_OFFSETS[s.slot % 3].x, y: main.y + SIBLING_OFFSETS[s.slot % 3].y }));
-    const blocked: Box[] = [rockBox(main, MAIN_W * mainScale), DISH_KEEP_OUT];
+    const rock = rockBox(main, MAIN_W * mainScale);
+    const blocked: Box[] = [rock, DISH_KEEP_OUT];
     if (!inBed) blocked.push(BED_HIT);
-    return preferred.map((want) => {
-      const best = placeClear(want, sibBox, blocked);
+    // Path keep-out is a bit larger so the 1.7s slide doesn't clip through his center.
+    const avoid = padBox(rock, 3);
+    return preferred.map((want, i) => {
+      const id = hatched[i]?.id;
+      const from = id !== undefined ? lastSibSpots[id] : undefined;
+      const best = placeClear(want, sibBox, blocked, SIB_NUDGES, undefined, { from, avoidPath: avoid });
       blocked.push(sibBox(best));
+      if (id !== undefined) lastSibSpots[id] = best;
       return best;
     });
   };
@@ -1006,7 +1045,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
 
       {/* Outfit drawer (top left, clear of the hat box) */}
       {handlers.drawerOpen ? (
-        <div className="pet-rock-pop absolute top-[2%] left-[1.5%] rounded-2xl border border-orange-200 bg-orange-50/95 p-2 shadow-md" style={{ zIndex: 330, width: "min(60%, 330px)" }}>
+        <div className="pet-rock-pop absolute top-[2%] left-[1.5%] max-h-[90%] overflow-y-auto rounded-2xl border border-orange-200 bg-orange-50/95 p-2 shadow-md" style={{ zIndex: 330, width: "min(60%, 330px)" }}>
           <div className="flex items-center justify-between gap-2 pb-1 pl-1">
             <p className="text-base font-semibold text-ink">Drag onto a rock</p>
             <button
