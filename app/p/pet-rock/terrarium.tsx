@@ -42,6 +42,8 @@ const SPOTS: Record<RockSpot, Pt> = {
   water: { x: 46, y: 68 },
   food: { x: 48, y: 71 },
   gift: { x: 54, y: 70 },
+  /** Front of the glass — used for the away-return wave. */
+  front: { x: 54, y: 74 },
   wanderA: { x: 66, y: 46 },
   wanderB: { x: 42, y: 46 },
 };
@@ -210,11 +212,47 @@ export const MOVE_MS = 1300;
 const LONG_PRESS_MS = 600;
 const WARM_MS = 2000;
 const DOUBLE_TAP_MS = 350;
+/** Hold on open moss before the fingertip ring and follow kick in (must stay clear of taps). */
+const FOLLOW_HOLD_MS = 350;
+/** Stage-% per second — roughly a SPOTS hop in MOVE_MS. */
+const FOLLOW_SPEED = 28;
+const FOLLOW_ARRIVE = 2.2;
+const FOLLOW_STOP_MS = 180;
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const at = (p: Pt, z?: number): CSSProperties => ({ left: `${p.x}%`, top: `${p.y}%`, zIndex: z ?? Math.round(p.y * 2) });
 
 type Box = { l: number; t: number; r: number; b: number };
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+
+/** Keep a feet point inside the bowl and clear of the bed / dish. */
+const walkableFeet = (want: Pt): Pt => {
+  let p = { ...want };
+  const boxes: Box[] = [padBox(BED_HIT, 1.5), padBox(DISH_KEEP_OUT, 1)];
+  for (const b of boxes) {
+    if (p.x >= b.l && p.x <= b.r && p.y >= b.t && p.y <= b.b) {
+      const dl = p.x - b.l;
+      const dr = b.r - p.x;
+      const dt = p.y - b.t;
+      const db = b.b - p.y;
+      const m = Math.min(dl, dr, dt, db);
+      if (m === dl) p = { x: b.l - 0.4, y: p.y };
+      else if (m === dr) p = { x: b.r + 0.4, y: p.y };
+      else if (m === dt) p = { x: p.x, y: b.t - 0.4 };
+      else p = { x: p.x, y: b.b + 0.4 };
+    }
+  }
+  const dx = (p.x - FLOOR.cx) / FLOOR.rx;
+  const dy = (p.y - FLOOR.cy) / FLOOR.ry;
+  const d2 = dx * dx + dy * dy;
+  if (d2 > 1) {
+    const s = 0.97 / Math.sqrt(d2);
+    p = { x: FLOOR.cx + dx * s * FLOOR.rx, y: FLOOR.cy + dy * s * FLOOR.ry };
+  }
+  return { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 };
+};
 
 type Fx = { id: number; kind: "heart" | "sparkle" | "drop" | "fleck"; x: number; y: number; dx?: number; dy?: number; cls?: string };
 type Drag =
@@ -256,7 +294,30 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const lastTap = useRef<Record<number, number>>({});
   const lastNudge = useRef(0);
 
-  const walking = arrived !== state.rockSpot;
+  /** Free feet while finger-following; null means use SPOTS[rockSpot]. */
+  const [followFeet, setFollowFeet] = useState<Pt | null>(null);
+  const [finger, setFinger] = useState<{ x: number; y: number; active: boolean; fading: boolean } | null>(null);
+  const [followMoving, setFollowMoving] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [heldFollowKey, setHeldFollowKey] = useState(`${state.rockSpot}|`);
+  const followRef = useRef<{
+    active: boolean;
+    target: Pt;
+    feet: Pt;
+    lastFingerMove: number;
+    lastTick: number;
+    lastReact: number;
+    wasMoving: boolean;
+    wasLooking: boolean;
+    timer: number;
+    raf: number;
+    pointerId: number | null;
+  } | null>(null);
+  const followFeetRef = useRef<Pt | null>(null);
+  const rockWrapRef = useRef<HTMLDivElement>(null);
+
+  const spotWalking = arrived !== state.rockSpot && !followFeet;
+  const walking = spotWalking || followMoving;
   const taskKey = state.task ? `${state.task.kind}-${"foodId" in state.task ? state.task.foodId : ""}` : "";
   const giftFlow = !!(state.giftOpen || state.task?.kind === "gift" || state.rockSpot === "gift");
   // Arm hold on the gift-open edge (same render); clear flowSeen on close without dropping the hold.
@@ -286,6 +347,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   }, [returnSnap]);
 
   useEffect(() => {
+    // Spot walks yield to finger-follow; don't fire arrive mid-follow.
+    if (followFeet) return;
     const spot = state.rockSpot;
     const t = window.setTimeout(
       () => {
@@ -295,7 +358,14 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
       arrived === spot ? 80 : MOVE_MS,
     );
     return () => window.clearTimeout(t);
-  }, [state.rockSpot, taskKey, arrived, dispatch]);
+  }, [state.rockSpot, taskKey, arrived, dispatch, followFeet]);
+
+  // A new directed task/spot clears leftover free feet from a finger session.
+  const followBlockKey = `${state.rockSpot}|${taskKey}`;
+  if (heldFollowKey !== followBlockKey) {
+    setHeldFollowKey(followBlockKey);
+    if (!finger?.active && followFeet !== null) setFollowFeet(null);
+  }
 
   const addFx = (items: Omit<Fx, "id">[], ttl = 1100) => {
     const made = items.map((f) => ({ ...f, id: ++fxId }));
@@ -307,8 +377,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   useEffect(() => {
     if (!walking) return;
     const tick = () => {
-      const p = SPOTS[state.rockSpot];
-      const from = SPOTS[arrived] ?? p;
+      const p = followFeetRef.current ?? SPOTS[state.rockSpot];
+      const from = followFeetRef.current ?? SPOTS[arrived] ?? p;
       const t = 0.35 + Math.random() * 0.35;
       const x = from.x + (p.x - from.x) * t + (Math.random() - 0.5) * 3;
       const y = from.y + (p.y - from.y) * t;
@@ -325,6 +395,16 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     return () => window.clearInterval(id);
   }, [walking, state.rockSpot, arrived]);
 
+  useEffect(
+    () => () => {
+      const f = followRef.current;
+      if (!f) return;
+      window.clearTimeout(f.timer);
+      if (f.raf) cancelAnimationFrame(f.raf);
+    },
+    [],
+  );
+
   const toStage = (clientX: number, clientY: number) => {
     const r = stageRef.current?.getBoundingClientRect();
     if (!r) return { x: 0, y: 0 };
@@ -339,6 +419,160 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     return null;
   };
   const parseTarget = (v: string): RockId => (v === "main" ? "main" : Number(v));
+
+  const followBusy =
+    !!(state.task || state.hibernating || state.giftOpen || state.teaching || state.sleep === "asleep" || state.sleep === "settling" || state.sleep === "chanting");
+
+  const stopFollowLoop = () => {
+    const f = followRef.current;
+    if (!f) return;
+    window.clearTimeout(f.timer);
+    if (f.raf) cancelAnimationFrame(f.raf);
+  };
+
+  const paintRockFeet = (p: Pt) => {
+    const el = rockWrapRef.current;
+    if (!el) return;
+    el.style.left = `${p.x}%`;
+    el.style.top = `${p.y}%`;
+    el.style.zIndex = String(Math.round(p.y * 2));
+  };
+
+  const tickFollow = (now: number) => {
+    const f = followRef.current;
+    if (!f?.active) return;
+    const prev = f.feet;
+    const dt = Math.min(0.05, Math.max(0.008, (now - (f.lastTick || now)) / 1000));
+    f.lastTick = now;
+    const target = walkableFeet(f.target);
+    const dx = target.x - prev.x;
+    const dy = target.y - prev.y;
+    const dist = Math.hypot(dx, dy);
+    const reduced = prefersReducedMotion();
+    let next = prev;
+    let moving = false;
+    if (dist > FOLLOW_ARRIVE) {
+      if (reduced) {
+        next = target;
+      } else {
+        const step = Math.min(dist, FOLLOW_SPEED * dt);
+        next = walkableFeet({ x: prev.x + (dx / dist) * step, y: prev.y + (dy / dist) * step });
+      }
+      moving = Math.hypot(next.x - prev.x, next.y - prev.y) > 0.04;
+    }
+    f.feet = next;
+    followFeetRef.current = next;
+    paintRockFeet(next);
+    const fingerStill = now - f.lastFingerMove >= FOLLOW_STOP_MS;
+    const looking = !moving && fingerStill && dist <= FOLLOW_ARRIVE * 1.4;
+    if (moving !== f.wasMoving || looking !== f.wasLooking || now - f.lastReact > 90) {
+      f.wasMoving = moving;
+      f.wasLooking = looking;
+      f.lastReact = now;
+      setFollowFeet(next);
+      setFollowMoving(moving);
+      setLookingUp(looking);
+    }
+    f.raf = requestAnimationFrame(tickFollow);
+  };
+
+  const beginFollow = (clientX: number, clientY: number, pointerId: number) => {
+    if (followBusy || followRef.current?.active) return;
+    const raw = toStage(clientX, clientY);
+    if (!inFloor(raw)) return;
+    const target = walkableFeet(raw);
+    const start = followFeetRef.current ?? SPOTS[arrived] ?? SPOTS[state.rockSpot];
+    stopFollowLoop();
+    followRef.current = {
+      active: true,
+      target,
+      feet: start,
+      lastFingerMove: performance.now(),
+      lastTick: performance.now(),
+      lastReact: performance.now(),
+      wasMoving: true,
+      wasLooking: false,
+      timer: 0,
+      raf: 0,
+      pointerId,
+    };
+    followFeetRef.current = start;
+    setFollowFeet(start);
+    paintRockFeet(start);
+    setFinger({ x: target.x, y: target.y, active: true, fading: false });
+    setLookingUp(false);
+    setFollowMoving(true);
+    followRef.current.raf = requestAnimationFrame(tickFollow);
+  };
+
+  const updateFollowFinger = (clientX: number, clientY: number) => {
+    const f = followRef.current;
+    if (!f?.active) return;
+    const raw = toStage(clientX, clientY);
+    const target = walkableFeet(raw);
+    f.target = target;
+    f.lastFingerMove = performance.now();
+    setFinger({ x: target.x, y: target.y, active: true, fading: false });
+    setLookingUp(false);
+  };
+
+  const endFollow = (happy: boolean) => {
+    const f = followRef.current;
+    if (!f) return;
+    stopFollowLoop();
+    followRef.current = null;
+    setFollowMoving(false);
+    setLookingUp(false);
+    setFinger((cur) => (cur ? { ...cur, active: false, fading: true } : null));
+    window.setTimeout(() => setFinger(null), prefersReducedMotion() ? 40 : 420);
+    if (happy && !followBusy) {
+      dispatch({ type: "scratch", amount: SCRATCH_RUB, target: "main" });
+    }
+  };
+
+  // ---------- Moss hold: after ~350ms, fingertip ring + Pebble follows the finger ----------
+  const mossRef = useRef<{ x: number; y: number; pointerId: number; timer: number; armed: boolean } | null>(null);
+  const mossDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || followBusy || followRef.current?.active) return;
+    const p = toStage(e.clientX, e.clientY);
+    if (!inFloor(p)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const timer = window.setTimeout(() => {
+      const m = mossRef.current;
+      if (!m || m.armed) return;
+      m.armed = true;
+      beginFollow(m.x, m.y, m.pointerId);
+    }, FOLLOW_HOLD_MS);
+    mossRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId, timer, armed: false };
+  };
+  const mossMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const m = mossRef.current;
+    if (!m || m.pointerId !== e.pointerId) return;
+    if (!m.armed) {
+      if (Math.hypot(e.clientX - m.x, e.clientY - m.y) > 14) {
+        window.clearTimeout(m.timer);
+        mossRef.current = null;
+        return;
+      }
+      m.x = e.clientX;
+      m.y = e.clientY;
+      return;
+    }
+    updateFollowFinger(e.clientX, e.clientY);
+  };
+  const mossUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const m = mossRef.current;
+    mossRef.current = null;
+    if (!m || m.pointerId !== e.pointerId) return;
+    window.clearTimeout(m.timer);
+    if (m.armed) endFollow(true);
+  };
+  const mossCancel = () => {
+    const m = mossRef.current;
+    if (m) window.clearTimeout(m.timer);
+    mossRef.current = null;
+    if (followRef.current?.active) endFollow(false);
+  };
 
   // ---------- Rock and sibling pointer handling: tap = scratch, rub = more scratches, hold = trick menu ----------
   const pressRef = useRef<{ target: RockId; x: number; y: number; moved: number; lastRub: number; rubX: number; rubY: number; long: boolean; timer: number } | null>(null);
@@ -566,7 +800,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const part = dayPart(state.clock);
   const night = part === "night";
   const stage = growthStage(state.growth);
-  const main = SPOTS[state.rockSpot];
+  const main = followFeet ?? SPOTS[state.rockSpot];
   const mainScale = depth(main.y);
   const mainZ = Math.round(main.y * 2);
   const dryness = state.hibernating ? 0 : Math.max(0, (20 - state.meters.water) / 20);
@@ -575,6 +809,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const bedGlow = 0.12 + state.skills.sleep * 0.6;
   const dropped = state.food.find((f) => f.phase === "dropped");
   const decorations = state.keepsakes.slice(-5);
+  const following = !!finger?.active;
 
   // Hit boxes in stage % (the stage is square, so cqmin = %). Siblings never land on Pebble, the dish, or the bed.
   const footBox = (p: Pt, w: number, h: number): Box => ({ l: p.x - w / 2, r: p.x + w / 2, t: p.y - h, b: p.y });
@@ -668,12 +903,19 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const pebbleById = Object.fromEntries(state.siblings.filter((s) => s.phase !== "hatched").map((s, i) => [s.id, pebbleSpots[i]]));
 
   const walkFrom = SPOTS[arrived] ?? main;
-  const walkDx = main.x - walkFrom.x;
-  const walkDy = main.y - walkFrom.y;
+  // While following, face the finger; otherwise face the spot he's walking to.
+  const walkDx = following && finger ? finger.x - main.x : main.x - walkFrom.x;
+  const walkDy = following && finger ? finger.y - main.y : main.y - walkFrom.y;
   const walkLean = walking ? Math.sign(walkDx) || Math.sign(walkDy) * 0.3 : 0;
   /** Idle / bite / sip / tricks / gift / sleep face front; only travel picks a turnaround view. */
   const frontAnims = new Set(["bite", "sip", "trick", "fumble", "proud", "cheer", "nuzzle", "curl", "stretch"]);
-  const faceFront = !walking || asleep || state.hibernating || state.giftOpen || frontAnims.has(state.anim);
+  const faceFront =
+    lookingUp ||
+    (!walking && !following) ||
+    asleep ||
+    state.hibernating ||
+    state.giftOpen ||
+    frontAnims.has(state.anim);
   let facing: RockFacing = "front";
   let facingFlip = false;
   if (!faceFront) {
@@ -693,6 +935,25 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     >
       {/* The room: mossy glass bowl on a sunlit table, seen from a tilted overhead angle */}
       <Image src="/pet-rock/room-terrarium.jpg" alt="" fill priority sizes="(min-width: 768px) 720px, 100vw" className="pointer-events-none object-cover" draggable={false} />
+
+      {/* Open moss: hold ~350ms to call Pebble over; drag and he follows. Below rocks / bed / dish. */}
+      <div
+        role="presentation"
+        aria-label={`Open moss. Press and hold to call ${ROCK_NAME} over, then drag to lead him.`}
+        className="absolute rounded-[50%]"
+        style={{
+          left: `${FLOOR.cx - FLOOR.rx}%`,
+          top: `${FLOOR.cy - FLOOR.ry}%`,
+          width: `${FLOOR.rx * 2}%`,
+          height: `${FLOOR.ry * 2}%`,
+          zIndex: 1,
+          touchAction: "none",
+        }}
+        onPointerDown={mossDown}
+        onPointerMove={mossMove}
+        onPointerUp={mossUp}
+        onPointerCancel={mossCancel}
+      />
 
       {/* Window light (tap for a sunbeam by day, warm lamplight at night) */}
       <button
@@ -959,6 +1220,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
 
       {/* Pebble, the main rock */}
       <div
+        ref={rockWrapRef}
         data-pour="main"
         data-dress="main"
         role="button"
@@ -968,7 +1230,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
             ? `${ROCK_NAME} is hibernating. Drag the water dish over him and tap the window for light.`
             : asleep
               ? `${ROCK_NAME} is asleep. Tap to wake him.`
-              : `${ROCK_NAME}. Tap or rub to scratch. Hold, or press T, to teach a trick.`
+              : `${ROCK_NAME}. Tap or rub to scratch. Hold on open moss to lead him. Hold him, or press T, to teach a trick.`
         }
         data-rock="main"
         onPointerDown={rockDown}
@@ -988,19 +1250,24 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
           height: `${Math.max(MIN_HIT, MAIN_W * mainScale * ROCK_RATIO * HIT_H)}cqmin`,
           minWidth: 44,
           minHeight: 44,
-          transition: `left ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), top ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), height ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
+          transition: followFeet
+            ? "none"
+            : `left ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), top ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), height ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
           touchAction: "none",
         }}
       >
-        <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2" style={{ width: `${MAIN_W * mainScale}cqmin`, transition: `width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)` }}>
+        <div
+          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
+          style={{ width: `${MAIN_W * mainScale}cqmin`, transition: followFeet ? "none" : `width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)` }}
+        >
           <RockFigure
             look={{
               src: mainSprite(state),
               anim: state.anim,
               animKey: state.animKey,
               motion: state.motion,
-              walking,
-              walkLean,
+              walking: walking && !lookingUp,
+              walkLean: lookingUp ? 0 : walkLean,
               facing,
               facingFlip,
               asleep,
@@ -1014,6 +1281,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               beats: 8,
               depthY: main.y,
               dayPart: part,
+              lookingUp,
             }}
             onAnimEnd={() => dispatch({ type: "animDone" })}
           />
@@ -1221,6 +1489,15 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
           </span>
         ),
       )}
+
+      {/* Soft glowing fingertip ring while leading Pebble across the moss */}
+      {finger ? (
+        <span
+          className={cn("pet-rock-finger-ring pointer-events-none absolute -translate-x-1/2 -translate-y-1/2", finger.fading ? "pet-rock-finger-ring-out" : "pet-rock-finger-ring-in")}
+          style={{ left: `${finger.x}%`, top: `${finger.y}%`, zIndex: 360 }}
+          aria-hidden
+        />
+      ) : null}
 
       {children}
     </div>

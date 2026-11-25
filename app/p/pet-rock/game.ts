@@ -37,7 +37,7 @@ export type Anim =
   | "curl";
 export type Motion = "spin" | "hop" | "wave" | "roll" | "bow";
 export type Sleep = "awake" | "drowsy" | "chanting" | "settling" | "asleep";
-export type RockSpot = "home" | "partway" | "bed" | "water" | "food" | "gift" | "wanderA" | "wanderB";
+export type RockSpot = "home" | "partway" | "bed" | "water" | "food" | "gift" | "front" | "wanderA" | "wanderB";
 export type SleepLevel = "low" | "mid" | "high";
 export type CushionSpot = "start" | "target" | "wall" | "flipped" | "middle";
 export type FailSpot = Exclude<CushionSpot, "start" | "target">;
@@ -74,7 +74,8 @@ export type Task =
   | { kind: "eat"; foodId: number }
   | { kind: "drink" }
   | { kind: "sleep" }
-  | { kind: "gift" };
+  | { kind: "gift" }
+  | { kind: "greet" };
 export type Sibling = {
   id: number;
   name: string;
@@ -592,15 +593,19 @@ export function reducer(state: State, action: Action): State {
           task: { kind: "sleep" },
           rockSpot: "bed",
           anim: "idle",
+          motion: null,
           status: `${ROCK_NAME} hears the bed's cue and waddles over to nuzzle in by himself.`,
         };
       }
       const startChant = state.sleep !== "chanting";
+      // Always retarget puzzled + bump animKey so a just-finished bop (music note) can't
+      // leave him without .pet-rock-puzzled — RockFigure restarts the one-shot on animKey.
       return {
         ...next,
         sleep: "chanting",
         rockSpot: level === "mid" ? "partway" : state.sleep === "drowsy" ? state.rockSpot : "home",
         anim: "puzzled",
+        motion: null,
         animKey: next.animKey + 1,
         chant: startChant ? { nonce: next.chant.nonce + 1, soft: isNightAt(next.clock) } : next.chant,
         status: level === "mid" ? `${ROCK_NAME} waddles partway to the bed, then stops. Is that… for me?` : `${ROCK_NAME} stares at the bed, puzzled.`,
@@ -633,11 +638,21 @@ export function reducer(state: State, action: Action): State {
       if (action.spot !== state.rockSpot || !state.task) return state;
       if (state.anim === "bite" || state.anim === "sip" || state.anim === "nuzzle" || state.anim === "proud") return state;
       if (state.task.kind === "gift" && (state.anim === "trick" || state.anim === "bop")) return state;
+      if (state.task.kind === "greet" && state.anim === "trick") return state;
       const t = state.task;
       if (t.kind === "eat" && action.spot === "food") return { ...state, anim: "bite", animKey: state.animKey + 1, status: `${ROCK_NAME} takes a bite. Munch, munch.` };
       if (t.kind === "drink" && action.spot === "water") return { ...state, anim: "sip", animKey: state.animKey + 1, status: `${ROCK_NAME} sips from the dish. Little ripples.` };
       if (t.kind === "sleep" && action.spot === "bed") return { ...state, anim: "nuzzle", animKey: state.animKey + 1, status: `${ROCK_NAME} nuzzles into the dog bed and burrows down low.` };
       if (t.kind === "gift" && action.spot === "gift") return { ...state, anim: "proud", animKey: state.animKey + 1 };
+      if (t.kind === "greet" && action.spot === "front") {
+        return {
+          ...state,
+          anim: "trick",
+          motion: "wave",
+          animKey: state.animKey + 1,
+          status: `${ROCK_NAME} waves a stubby arm. Welcome back!`,
+        };
+      }
       return state;
     }
 
@@ -686,6 +701,15 @@ export function reducer(state: State, action: Action): State {
       if ((a === "trick" || a === "fumble") && state.showQueue.length > 0) {
         const [motion, ...rest] = state.showQueue;
         return { ...state, anim: "trick", motion, showQueue: rest, animKey: state.animKey + 1 };
+      }
+      if (a === "trick" && state.task?.kind === "greet") {
+        return {
+          ...state,
+          anim: "idle",
+          motion: null,
+          status: `${ROCK_NAME} settles back into the moss.`,
+          ...goHome(state),
+        };
       }
       if (a === "curl" || state.hibernating) return state;
       if (a === "proud") {
@@ -857,8 +881,27 @@ export function reducer(state: State, action: Action): State {
     case "siblingAnimDone":
       return updateSibling(state, action.siblingId, (s) => (s.phase === "hatched" ? { ...s, anim: "idle", motion: null } : s));
 
-    case "awayGift":
-      return { ...state, pendingGift: { ...action.gift, id: state.nextId, day: state.day }, nextId: state.nextId + 1 };
+    case "awayGift": {
+      const gift = { ...action.gift, id: state.nextId, day: state.day };
+      const canGreet =
+        !state.task &&
+        !state.hibernating &&
+        !state.giftOpen &&
+        !state.teaching &&
+        state.sleep !== "asleep" &&
+        state.sleep !== "settling" &&
+        state.sleep !== "chanting";
+      if (!canGreet) return { ...state, pendingGift: gift, nextId: state.nextId + 1 };
+      return {
+        ...state,
+        pendingGift: gift,
+        nextId: state.nextId + 1,
+        task: { kind: "greet" },
+        rockSpot: "front",
+        sleep: state.sleep === "drowsy" ? "awake" : state.sleep,
+        status: `${ROCK_NAME} hurries up to the glass to say hi.`,
+      };
+    }
     case "openGift": {
       const gift = state.pendingGift;
       if (!gift) return state;

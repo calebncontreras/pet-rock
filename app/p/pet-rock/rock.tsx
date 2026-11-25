@@ -84,6 +84,8 @@ export type RockLook = {
   depthY?: number;
   /** Day part so his tint matches the painting. */
   dayPart?: "morning" | "day" | "dusk" | "night";
+  /** Finger stopped overhead — tip back and look up. */
+  lookingUp?: boolean;
 };
 
 function animClass(anim: Anim, motion: Motion | null, asleep: boolean) {
@@ -114,19 +116,27 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
     tint,
     depthY = 68,
     dayPart = "day",
+    lookingUp = false,
   } = look;
   const [failed, setFailed] = useState<string[]>([]);
   const [clayVideo, setClayVideo] = useState<"loading" | "ready" | "failed">("loading");
   const [turnKey, setTurnKey] = useState(0);
   const prevFacing = useRef(`${facing}:${facingFlip}`);
   const motionRef = useRef<HTMLDivElement>(null);
+  /** Suppress animationend fired when we restart the one-shot (e.g. bop → puzzled). */
+  const ignoreAnimEnd = useRef(false);
 
   useLayoutEffect(() => {
     const el = motionRef.current;
     if (!el) return;
+    ignoreAnimEnd.current = true;
     el.style.animation = "none";
     void el.offsetWidth;
     el.style.animation = "";
+    const t = window.setTimeout(() => {
+      ignoreAnimEnd.current = false;
+    }, 40);
+    return () => window.clearTimeout(t);
   }, [animKey]);
 
   useEffect(() => {
@@ -223,7 +233,7 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
   const maskSrc = sideWalk ? ROCK_SIDE_SRC : shownSrc;
 
   return (
-    <div className={cn("pet-rock-figure relative", walking && "pet-rock-figure-walk", sideWalk && "pet-rock-side-step", className)}>
+    <div className={cn("pet-rock-figure relative", walking && "pet-rock-figure-walk", sideWalk && "pet-rock-side-step", lookingUp && "pet-rock-look-up", className)}>
       <span
         className="pet-rock-contact-shadow pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-[50%] bg-stone-900/35 blur-[4px]"
         style={{ bottom: "-1%", width: "70%", height: "9%" }}
@@ -240,7 +250,8 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
           )}
           style={{ "--pr-beats": look.beats ?? 6, "--pr-lean": walkLean * 4 } as CSSProperties}
           onAnimationEnd={(e) => {
-            if (e.target === e.currentTarget) onAnimEnd();
+            if (e.target !== e.currentTarget || ignoreAnimEnd.current) return;
+            onAnimEnd();
           }}
         >
           <div className={cn("relative origin-bottom", hibernating ? "pet-rock-breathe-slow" : asleep ? "pet-rock-breathe-slow" : "pet-rock-breathe")}>

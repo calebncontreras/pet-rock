@@ -353,6 +353,47 @@
   50% { transform: translateX(-50%) scale(0.88, 0.88); opacity: 0.28; }
 }
 
+/* Soft fingertip glow while leading Pebble across the moss. */
+.pet-rock-finger-ring {
+  width: 9cqmin;
+  height: 9cqmin;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  border: 2px solid rgb(15 118 110 / 0.55);
+  box-shadow:
+    0 0 0 6px rgb(15 118 110 / 0.12),
+    0 0 18px 4px rgb(125 211 192 / 0.55),
+    inset 0 0 12px rgb(255 255 255 / 0.45);
+  background: radial-gradient(circle at 50% 50%, rgb(204 251 241 / 0.55), rgb(15 118 110 / 0.08) 62%, transparent 72%);
+}
+.pet-rock-finger-ring-in {
+  animation: pet-rock-finger-in 0.35s ease-out both, pet-rock-finger-pulse 1.6s ease-in-out 0.35s infinite;
+}
+.pet-rock-finger-ring-out {
+  animation: pet-rock-finger-out 0.4s ease-in forwards;
+}
+@keyframes pet-rock-finger-in {
+  from { transform: translate(-50%, -50%) scale(0.55); opacity: 0; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+@keyframes pet-rock-finger-pulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  50% { transform: translate(-50%, -50%) scale(1.08); opacity: 0.85; }
+}
+@keyframes pet-rock-finger-out {
+  from { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  to { transform: translate(-50%, -50%) scale(0.7); opacity: 0; }
+}
+
+.pet-rock-look-up {
+  animation: pet-rock-look-up 0.45s ease-out forwards;
+}
+@keyframes pet-rock-look-up {
+  from { transform: rotate(0deg) translateY(0); }
+  to { transform: rotate(-6deg) translateY(-3%) scale(0.98, 1.03); }
+}
+
 .pet-rock-moss-tuft {
   border-radius: 60% 40% 50% 50%;
   background: radial-gradient(ellipse at 40% 40%, rgb(120 160 70 / 0.55), rgb(60 100 45 / 0.15) 70%, transparent 75%);
