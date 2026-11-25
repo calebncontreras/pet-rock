@@ -64,11 +64,6 @@ const SIBLING_BED: Pt[] = [
   { x: 46, y: 42 },
   { x: 36, y: 45 },
 ];
-const PEBBLE_SPOTS: Pt[] = [
-  { x: 22, y: 50 },
-  { x: 81, y: 58 },
-  { x: 37, y: 56 },
-];
 /** Outside the glass, on the table: snacks bottom right, pouch bottom left, hat box top right. */
 const SNACKS: Pt[] = [
   { x: 91.4, y: 81.4 },
@@ -96,6 +91,81 @@ const SIB_W = 16.5;
 const SIB_NUDGES: Pt[] = Array.from({ length: 41 }, (_, i) => (i - 20) * 2)
   .flatMap((dx) => [0, -3, 3, -6, 6, -9, 9, -12, -15, -18, -24, -30].map((dy) => ({ x: dx, y: dy })))
   .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+
+/** Preferred keepsake feet along the back-right moss, clear of the bed. */
+const KEEPSAKE_PREF: Pt[] = [
+  { x: 62, y: 27 },
+  { x: 68, y: 28.5 },
+  { x: 74, y: 31 },
+  { x: 58, y: 33 },
+  { x: 70, y: 35 },
+];
+/** Preferred dormant-pebble feet inside the floor, clear of home/bed/dish. */
+const PEBBLE_PREF: Pt[] = [
+  { x: 58, y: 42 },
+  { x: 74, y: 54 },
+  { x: 44, y: 46 },
+];
+/** Occlusion layers cut from the painting; y is the depth sort key (feet row). */
+const OCCLUDERS: { src: string; y: number; z?: number }[] = [
+  { src: "/pet-rock/room-occlude-fern-left.png", y: 38 },
+  { src: "/pet-rock/room-occlude-bridge.png", y: 48 },
+  { src: "/pet-rock/room-occlude-fern-right.png", y: 50 },
+  { src: "/pet-rock/room-occlude-moss.png", y: 78 },
+  { src: "/pet-rock/room-occlude-glass.png", y: 90 },
+];
+/** Soft moss tufts that sway when a rock walks past (stage %). */
+const MOSS_TUFTS: Pt[] = [
+  { x: 42, y: 62 },
+  { x: 58, y: 66 },
+  { x: 70, y: 58 },
+  { x: 48, y: 55 },
+  { x: 63, y: 48 },
+];
+
+const floorCandidates = (want: Pt, step = 1.5): Pt[] => {
+  const pts: Pt[] = [];
+  for (let y = FLOOR.cy - FLOOR.ry; y <= FLOOR.cy + FLOOR.ry + 0.01; y += step) {
+    for (let x = FLOOR.cx - FLOOR.rx; x <= FLOOR.cx + FLOOR.rx + 0.01; x += step) {
+      const p = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+      if (inFloor(p)) pts.push(p);
+    }
+  }
+  return pts.sort((a, b) => Math.hypot(a.x - want.x, a.y - want.y) - Math.hypot(b.x - want.x, b.y - want.y));
+};
+
+const padBox = (b: Box, p: number): Box => ({ l: b.l - p, r: b.r + p, t: b.t - p, b: b.b + p });
+
+/** Pick the nearest spot to `want` whose box clears every blocker; falls back to a full candidate scan. */
+const placeClear = (want: Pt, boxAt: (p: Pt) => Box, blocked: Box[], nudges: Pt[] = SIB_NUDGES, candidates?: Pt[]): Pt => {
+  let best = want;
+  let bestHit = Infinity;
+  const consider = (p: Pt) => {
+    if (!candidates && !inFloor(p)) return false;
+    if (p.x < 4 || p.x > 96 || p.y < 8 || p.y > 96) return false;
+    const hit = blocked.reduce((sum, b) => sum + overlap(boxAt(p), b), 0);
+    if (hit < bestHit) {
+      best = p;
+      bestHit = hit;
+    }
+    return hit === 0;
+  };
+  if (consider(want)) return best;
+  for (const n of nudges) if (consider({ x: want.x + n.x, y: want.y + n.y })) return best;
+  for (const p of candidates ?? floorCandidates(want)) if (consider(p)) return best;
+  return best;
+};
+
+/** Candidate band for keepsakes: back moss shelf, including just above the walkable floor. */
+const keepsakeCandidates = (want: Pt): Pt[] => {
+  const pts: Pt[] = [];
+  for (let y = 18; y <= 38; y += 1.5) {
+    for (let x = 48; x <= 84; x += 1.5) {
+      pts.push({ x, y });
+    }
+  }
+  return pts.sort((a, b) => Math.hypot(a.x - want.x, a.y - want.y) - Math.hypot(b.x - want.x, b.y - want.y));
+};
 
 export const MOVE_MS = 1300;
 const LONG_PRESS_MS = 600;
@@ -151,6 +221,28 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     setFx((cur) => [...cur, ...made]);
     window.setTimeout(() => setFx((cur) => cur.filter((f) => !made.includes(f))), ttl);
   };
+
+  // Soft moss/dust puffs under his feet while he waddles.
+  useEffect(() => {
+    if (!walking) return;
+    const tick = () => {
+      const p = SPOTS[state.rockSpot];
+      const from = SPOTS[arrived] ?? p;
+      const t = 0.35 + Math.random() * 0.35;
+      const x = from.x + (p.x - from.x) * t + (Math.random() - 0.5) * 3;
+      const y = from.y + (p.y - from.y) * t;
+      addFx(
+        [
+          { kind: "fleck", x, y, dx: (Math.random() - 0.5) * 10, dy: -6 - Math.random() * 8, cls: "bg-lime-700/40" },
+          { kind: "fleck", x: x + 1.2, y: y + 0.4, dx: (Math.random() - 0.5) * 8, dy: -4 - Math.random() * 6, cls: "bg-amber-800/30" },
+        ],
+        700,
+      );
+    };
+    tick();
+    const id = window.setInterval(tick, 280);
+    return () => window.clearInterval(id);
+  }, [walking, state.rockSpot, arrived]);
 
   const toStage = (clientX: number, clientY: number) => {
     const r = stageRef.current?.getBoundingClientRect();
@@ -375,7 +467,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   // ---------- Hatching flecks ----------
   const sibAnimEnd = (s: Sibling) => {
     if (s.phase === "cracking") {
-      const p = PEBBLE_SPOTS[s.slot];
+      const p = PEBBLE_PREF[s.slot % PEBBLE_PREF.length];
       addFx(
         Array.from({ length: 10 }, (_, i) => {
           const a = (i / 10) * Math.PI * 2;
@@ -414,24 +506,54 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     const blocked: Box[] = [rockBox(main, MAIN_W * mainScale), DISH_KEEP_OUT];
     if (!inBed) blocked.push(BED_HIT);
     return preferred.map((want) => {
-      let best = want;
-      let bestHit = Infinity;
-      for (const n of SIB_NUDGES) {
-        const p = { x: want.x + n.x, y: want.y + n.y };
-        if (!inFloor(p)) continue;
-        const box = sibBox(p);
-        const hit = blocked.reduce((sum, b) => sum + overlap(box, b), 0);
-        if (hit < bestHit) {
-          best = p;
-          bestHit = hit;
-        }
-        if (hit === 0) break;
-      }
+      const best = placeClear(want, sibBox, blocked);
       blocked.push(sibBox(best));
       return best;
     });
   };
   const siblingSpots = placeSiblings();
+
+  /** Keepsake hit box: song notes use the 48px tap target (17.2% on a 280px stage); others hug the art. */
+  const keepBox = (p: Pt, song: boolean): Box => {
+    const size = song ? 17.2 : 6.5;
+    return { l: p.x - size / 2, r: p.x + size / 2, t: p.y - size / 2, b: p.y + size / 2 };
+  };
+  const placeKeepsakes = (): Pt[] => {
+    const blocked: Box[] = [BED_HIT, DISH_KEEP_OUT, rockBox(main, MAIN_W * mainScale)];
+    for (const p of siblingSpots) blocked.push(sibBox(p));
+    return decorations.map((g, i) => {
+      const song = g.kind === "song" || g.kind === "sketchSong";
+      const want = KEEPSAKE_PREF[i % KEEPSAKE_PREF.length];
+      const best = placeClear(want, (p) => keepBox(p, song), blocked, SIB_NUDGES, keepsakeCandidates(want));
+      blocked.push(keepBox(best, song));
+      return best;
+    });
+  };
+  const keepsakeSpots = placeKeepsakes();
+
+  const pebbleBox = (p: Pt): Box => {
+    const w = Math.max(15.8, 12 * depth(p.y));
+    const h = Math.max(15.8, 10 * depth(p.y));
+    return footBox(p, w, h);
+  };
+  const placePebbles = (): Pt[] => {
+    const dormant = state.siblings.filter((s) => s.phase !== "hatched");
+    // Pad Pebble's box so 44px egg hit targets can't graze his corners on a 280px stage.
+    const blocked: Box[] = [padBox(BED_HIT, 1), padBox(DISH_KEEP_OUT, 1), padBox(rockBox(main, MAIN_W * mainScale), 2)];
+    for (const p of siblingSpots) blocked.push(padBox(sibBox(p), 1));
+    for (const p of keepsakeSpots) blocked.push(keepBox(p, true));
+    return dormant.map((s, i) => {
+      const want = PEBBLE_PREF[s.slot % PEBBLE_PREF.length] ?? PEBBLE_PREF[i % PEBBLE_PREF.length];
+      const best = placeClear(want, pebbleBox, blocked, SIB_NUDGES, floorCandidates(want, 1));
+      blocked.push(padBox(pebbleBox(best), 1));
+      return best;
+    });
+  };
+  const pebbleSpots = placePebbles();
+  const pebbleById = Object.fromEntries(state.siblings.filter((s) => s.phase !== "hatched").map((s, i) => [s.id, pebbleSpots[i]]));
+
+  const walkFrom = SPOTS[arrived] ?? main;
+  const walkLean = walking ? Math.sign(main.x - walkFrom.x) || Math.sign(main.y - walkFrom.y) * 0.3 : 0;
 
   return (
     <div
@@ -468,7 +590,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
 
       {/* Keepsake decorations along the back of the moss */}
       {decorations.map((g, i) => {
-        const p = { x: 49 + i * 5.5, y: 29.5 };
+        const p = keepsakeSpots[i] ?? KEEPSAKE_PREF[i % KEEPSAKE_PREF.length];
         const song = g.kind === "song" || g.kind === "sketchSong";
         return (
           <div key={g.id} className="absolute -translate-x-1/2 -translate-y-full" style={{ ...at(p, 5), width: "6.5cqmin", height: "5cqmin" }}>
@@ -581,7 +703,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
       {state.siblings
         .filter((s) => s.phase !== "hatched")
         .map((s) => {
-          const p = PEBBLE_SPOTS[s.slot % 3];
+          const p = pebbleById[s.id] ?? PEBBLE_PREF[s.slot % PEBBLE_PREF.length];
           const done = [s.hatch.warm, s.hatch.water, s.hatch.sun];
           return (
             <div
@@ -664,12 +786,11 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               height: `${SIB_W * depth(p.y) * ROCK_RATIO * HIT_H}cqmin`,
               minWidth: 44,
               minHeight: 44,
-              transition: "left 1.7s ease-in-out, top 1.7s ease-in-out, width 1.7s ease-in-out, height 1.7s ease-in-out",
+              transition: "left 1.7s cubic-bezier(0.4, 0, 0.2, 1), top 1.7s cubic-bezier(0.4, 0, 0.2, 1), width 1.7s cubic-bezier(0.4, 0, 0.2, 1), height 1.7s cubic-bezier(0.4, 0, 0.2, 1)",
               touchAction: "none",
             }}
           >
-            <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2" style={{ width: `${SIB_W * depth(p.y)}cqmin`, transition: "width 1.7s ease-in-out" }}>
-              <span className="absolute inset-x-[12%] -bottom-[3%] h-[10%] rounded-full bg-stone-900/30 blur-[4px]" aria-hidden />
+            <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2" style={{ width: `${SIB_W * depth(p.y)}cqmin`, transition: "width 1.7s cubic-bezier(0.4, 0, 0.2, 1)" }}>
               <RockFigure
                 look={{
                   src: "/pet-rock/rock-watercolor.png",
@@ -677,6 +798,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
                   animKey: s.animKey,
                   motion: s.motion,
                   walking: walking && !sleepy,
+                  walkLean: walking && !sleepy ? walkLean : 0,
                   asleep: sleepy && !state.hibernating,
                   drowsy: state.sleep === "drowsy",
                   hibernating: false,
@@ -686,6 +808,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
                   trait: null,
                   outfit: state.outfits[outfitKey(s.id)],
                   tint: { hue: s.hue, saturate: s.saturate },
+                  depthY: p.y,
+                  dayPart: part,
                 }}
                 onAnimEnd={() => sibAnimEnd(s)}
               />
@@ -724,12 +848,11 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
           ...at(main, mainZ),
           width: `${MAIN_W * mainScale * HIT_W}cqmin`,
           height: `${MAIN_W * mainScale * ROCK_RATIO * HIT_H}cqmin`,
-          transition: `left ${MOVE_MS}ms ease-in-out, top ${MOVE_MS}ms ease-in-out, width ${MOVE_MS}ms ease-in-out, height ${MOVE_MS}ms ease-in-out`,
+          transition: `left ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), top ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), height ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
           touchAction: "none",
         }}
       >
-        <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2" style={{ width: `${MAIN_W * mainScale}cqmin`, transition: `width ${MOVE_MS}ms ease-in-out` }}>
-          <span className="absolute inset-x-[12%] -bottom-[3%] h-[10%] rounded-full bg-stone-900/30 blur-[6px]" aria-hidden />
+        <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2" style={{ width: `${MAIN_W * mainScale}cqmin`, transition: `width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)` }}>
           <RockFigure
             look={{
               src: mainSprite(state),
@@ -737,6 +860,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               animKey: state.animKey,
               motion: state.motion,
               walking,
+              walkLean,
               asleep,
               drowsy: state.sleep === "drowsy" || state.sleep === "chanting",
               hibernating: state.hibernating,
@@ -746,6 +870,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               trait: state.trait,
               outfit: state.outfits.main,
               beats: 8,
+              depthY: main.y,
+              dayPart: part,
             }}
             onAnimEnd={() => dispatch({ type: "animDone" })}
           />
@@ -757,6 +883,35 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
           </span>
         ) : null}
       </div>
+
+      {/* Soft moss tufts that sway when he waddles past */}
+      {MOSS_TUFTS.map((t, i) => {
+        const near = Math.hypot(t.x - main.x, t.y - main.y) < 14;
+        return (
+          <span
+            key={i}
+            className={cn("pet-rock-moss-tuft pointer-events-none absolute -translate-x-1/2 -translate-y-full", walking && near && "pet-rock-moss-sway")}
+            style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${5 + (i % 3)}cqmin`, height: `${3.2 + (i % 2)}cqmin`, zIndex: Math.round(t.y * 2) + 1, animationDelay: `${i * 0.07}s` }}
+            aria-hidden
+          />
+        );
+      })}
+
+      {/* Foreground masks cut from the painting: ferns, bridge, front moss, glass rim */}
+      {OCCLUDERS.map((o) => (
+        <div key={o.src} className="pointer-events-none absolute inset-0" style={{ zIndex: o.z ?? Math.round(o.y * 2) + 3 }} aria-hidden>
+          <Image src={o.src} alt="" fill sizes="720px" className="object-cover" draggable={false} />
+        </div>
+      ))}
+
+      {/* Bed cushion dips when he settles in */}
+      {asleep || state.sleep === "settling" || state.anim === "nuzzle" ? (
+        <span
+          className="pet-rock-bed-dip pointer-events-none absolute rounded-[50%] bg-rose-300/25 mix-blend-multiply"
+          style={{ left: `${(BED_HIT.l + BED_HIT.r) / 2}%`, top: `${(BED_HIT.t + BED_HIT.b) / 2 + 2}%`, width: `${(BED_HIT.r - BED_HIT.l) * 0.55}%`, height: `${(BED_HIT.b - BED_HIT.t) * 0.35}%`, transform: "translate(-50%, -50%)", zIndex: Math.round(SPOTS.bed.y * 2) + 1 }}
+          aria-hidden
+        />
+      ) : null}
 
       {/* Need ping bubble */}
       <NeedPing state={state} main={main} scale={mainScale} />

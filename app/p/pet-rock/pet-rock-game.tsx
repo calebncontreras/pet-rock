@@ -511,7 +511,7 @@ function TrickPopover({
     <div
       role="dialog"
       aria-label={sibling ? `Have ${ROCK_NAME} teach ${sibling.name}` : `Teach ${ROCK_NAME} a trick`}
-      className="pet-rock-pop absolute top-[3%] left-[3%] w-[min(94%,340px)] space-y-3 rounded-2xl border border-line bg-white/95 p-4 shadow-lg"
+      className="pet-rock-pop absolute top-[2%] left-[2%] max-h-[90%] w-[min(94%,340px)] space-y-3 overflow-y-auto rounded-2xl border border-line bg-white/95 p-4 shadow-lg"
       style={{ zIndex: 450 }}
       onPointerDown={(e) => e.stopPropagation()}
     >
