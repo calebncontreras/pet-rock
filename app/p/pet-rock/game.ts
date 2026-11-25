@@ -314,6 +314,8 @@ export type DevPatch = {
 export type Action =
   | { type: "tick"; now: number; speed: number }
   | { type: "scratch"; amount: number; target: RockId }
+  /** Happy wiggle after a moss lead — visual only, does not fill the scratch meter. */
+  | { type: "happyWiggle" }
   | { type: "bedTap"; nudge?: boolean }
   | { type: "chantEnd"; nonce: number }
   | { type: "wake" }
@@ -571,6 +573,17 @@ export function reducer(state: State, action: Action): State {
         status: `${ROCK_NAME} wiggles all over. That was the spot.`,
         cared: { ...next.cared, scratches: true },
         ...(firstTime ? addLog(next, needCopy.scratches.firstLesson, "learned") : {}),
+      };
+    }
+
+    case "happyWiggle": {
+      if (state.hibernating || state.sleep === "asleep" || state.giftOpen || state.task) return state;
+      return {
+        ...state,
+        anim: "cheer",
+        motion: null,
+        animKey: state.animKey + 1,
+        status: `${ROCK_NAME} does a little happy wiggle.`,
       };
     }
 

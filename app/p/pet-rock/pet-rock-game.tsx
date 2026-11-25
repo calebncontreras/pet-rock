@@ -61,13 +61,16 @@ type Dev = {
   patch: DevPatch;
   awayNow: boolean;
   giftKind: GiftKind | null;
+  /** Away threshold (and boot delay when awayAfter is in the query), in ms. */
   awayMs: number;
+  /** True when `awayAfter` was in the query — boot waits that many seconds before the away beat. */
+  awayAfterSet: boolean;
 };
 
 function readDev(): Dev {
   const q = new URLSearchParams(window.location.search);
   const enabled = process.env.NODE_ENV !== "production" || q.has("dev");
-  const none: Dev = { enabled, speed: 1, fresh: false, patch: {}, awayNow: false, giftKind: null, awayMs: AWAY_MS };
+  const none: Dev = { enabled, speed: 1, fresh: false, patch: {}, awayNow: false, giftKind: null, awayMs: AWAY_MS, awayAfterSet: false };
   if (!enabled) return none;
   const num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
   const patch: DevPatch = {};
@@ -93,14 +96,17 @@ function readDev(): Dev {
     patch.siblings = { dormant: pebbles, hatched };
   }
   const gift = q.get("gift") as GiftKind | null;
+  const awayAfterSet = q.has("awayAfter");
   return {
     enabled,
     speed: num("speed") ?? (q.has("fast") ? 20 : 1),
     fresh: q.has("fresh"),
     patch,
-    awayNow: q.has("away") || !!gift,
+    // `awayAfter` alone also arms the away beat (after that many seconds).
+    awayNow: q.has("away") || !!gift || awayAfterSet,
     giftKind: gift && gift in GIFT_TIER ? gift : null,
-    awayMs: num("awayAfter") !== undefined ? num("awayAfter")! * 1000 : AWAY_MS,
+    awayMs: awayAfterSet ? Math.max(0, num("awayAfter")! * 1000) : AWAY_MS,
+    awayAfterSet,
   };
 }
 
@@ -151,11 +157,13 @@ export function PetRockGame() {
 
     const away = saved && !saved.pendingGift && now - saved.lastSeen >= dev.awayMs;
     if (away || dev.awayNow) {
+      // `?away&awayAfter=1` waits 1s then fires (so the wave is easy to catch). Plain `?away` is ~50ms.
+      const delay = dev.awayAfterSet ? Math.max(50, dev.awayMs) : 50;
       later(() => {
         const s = stateRef.current;
         if (s.pendingGift) return;
         dispatch({ type: "awayGift", gift: { kind: dev.giftKind ?? rollGiftKind(s), seed: Math.floor(Math.random() * 1e9) } });
-      }, 50);
+      }, delay);
     }
     primeVoices();
     later(() => {

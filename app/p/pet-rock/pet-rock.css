@@ -318,6 +318,15 @@
 .pet-rock-rig-body { clip-path: inset(0 0 13% 0); }
 .pet-rock-rig-left { clip-path: inset(85% 50% 0 0); }
 .pet-rock-rig-right { clip-path: inset(85% 0 0 50%); }
+/* Taller stubby-arm wedge while waving so the gesture reads in a still. */
+.pet-rock-wave-limb .pet-rock-rig-right,
+.pet-rock-wave-flop .pet-rock-rig-right {
+  clip-path: inset(52% 0 0 46%);
+}
+.pet-rock-trick-wave .pet-rock-rig-body,
+.pet-rock-fumble-wave .pet-rock-rig-body {
+  clip-path: inset(0 0 22% 0);
+}
 
 /* Quick turn blend between views (squash on scaleX so it never pops). */
 .pet-rock-turn {
@@ -418,16 +427,17 @@
   100% { transform: translate(-50%, -35%) scale(1, 0.7); opacity: 0.35; }
 }
 .pet-rock-wave-limb {
-  transform-origin: 60% 92%;
+  transform-origin: 62% 78%;
   animation: pet-rock-wave-limb 1.4s ease-in-out;
 }
+/* Bigger raise so the stubby-arm wave reads in a still (away greeting). */
 @keyframes pet-rock-wave-limb {
   0%, 100% { transform: rotate(0deg) translateY(0); }
-  15% { transform: rotate(-38deg) translateY(-14%); }
-  30% { transform: rotate(-20deg) translateY(-14%); }
-  45% { transform: rotate(-40deg) translateY(-14%); }
-  60% { transform: rotate(-20deg) translateY(-14%); }
-  75% { transform: rotate(-36deg) translateY(-12%); }
+  12% { transform: rotate(-62deg) translateY(-18%) translateX(4%); }
+  28% { transform: rotate(-36deg) translateY(-16%) translateX(2%); }
+  44% { transform: rotate(-68deg) translateY(-20%) translateX(5%); }
+  60% { transform: rotate(-38deg) translateY(-16%) translateX(2%); }
+  76% { transform: rotate(-58deg) translateY(-14%) translateX(3%); }
 }
 .pet-rock-wave-flop {
   transform-origin: 60% 92%;
