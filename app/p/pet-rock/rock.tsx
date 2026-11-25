@@ -1,11 +1,27 @@
 "use client";
 
 import Image from "next/image";
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { cn } from "@/components/ui/cn";
 import { CracksArt, MouthArt, OutfitArt, TraitArt } from "./art";
 import { KeyedIdleVideo } from "./idle-video";
-import { CLAY_SRC, ROCK_SRC, SPRITE_H, SPRITE_W, SVG_FALLBACK_SRC, type Anim, type Motion, type Outfit, type Stage, type Trait } from "./game";
+import {
+  CLAY_SRC,
+  ROCK_BACK_SRC,
+  ROCK_SIDE_SRC,
+  ROCK_SIDE_STEP_SRC,
+  ROCK_SRC,
+  ROCK_THREE_Q_SRC,
+  SPRITE_H,
+  SPRITE_W,
+  SVG_FALLBACK_SRC,
+  type Anim,
+  type Motion,
+  type Outfit,
+  type RockFacing,
+  type Stage,
+  type Trait,
+} from "./game";
 
 /** Eye boxes as % of the 480×590 sprite canvas: [x, y, w, h] for the left and right eye. */
 const EYES: Record<string, [number[], number[]]> = {
@@ -33,6 +49,13 @@ const STAGE_SHAPE: Record<Stage, { scale: number; sx: number; sy: number }> = {
   grown: { scale: 1.05, sx: 0.98, sy: 1.04 },
 };
 
+const FACING_SRC: Record<RockFacing, string> = {
+  front: ROCK_SRC,
+  side: ROCK_SIDE_SRC,
+  threeQuarter: ROCK_THREE_Q_SRC,
+  back: ROCK_BACK_SRC,
+};
+
 export type RockLook = {
   src: string;
   anim: Anim;
@@ -41,6 +64,10 @@ export type RockLook = {
   walking: boolean;
   /** Lean into the walk: -1 left, 1 right (fractional ok). */
   walkLean?: number;
+  /** Which turnaround view to show while traveling. Idle/interactions stay front. */
+  facing?: RockFacing;
+  /** Mirror the side / three-quarter sprites when moving left. */
+  facingFlip?: boolean;
   asleep: boolean;
   drowsy: boolean;
   hibernating: boolean;
@@ -67,9 +94,31 @@ function animClass(anim: Anim, motion: Motion | null, asleep: boolean) {
 }
 
 export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onAnimEnd: () => void; className?: string }) {
-  const { src, anim, animKey, motion, walking, walkLean = 0, asleep, drowsy, hibernating, wet, dryness, stage, trait, outfit, tint, depthY = 68, dayPart = "day" } = look;
+  const {
+    src,
+    anim,
+    animKey,
+    motion,
+    walking,
+    walkLean = 0,
+    facing = "front",
+    facingFlip = false,
+    asleep,
+    drowsy,
+    hibernating,
+    wet,
+    dryness,
+    stage,
+    trait,
+    outfit,
+    tint,
+    depthY = 68,
+    dayPart = "day",
+  } = look;
   const [failed, setFailed] = useState<string[]>([]);
   const [clayVideo, setClayVideo] = useState<"loading" | "ready" | "failed">("loading");
+  const [turnKey, setTurnKey] = useState(0);
+  const prevFacing = useRef(`${facing}:${facingFlip}`);
   const motionRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -80,23 +129,37 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
     el.style.animation = "";
   }, [animKey]);
 
+  useEffect(() => {
+    const key = `${facing}:${facingFlip}`;
+    if (prevFacing.current !== key) {
+      prevFacing.current = key;
+      setTurnKey((k) => k + 1);
+    }
+  }, [facing, facingFlip]);
+
   const traitSpriteFailed = src !== ROCK_SRC && failed.includes(src);
   const mode: "watercolor" | "clay" | "svg" = !failed.includes(ROCK_SRC) ? "watercolor" : !failed.includes(CLAY_SRC) ? "clay" : "svg";
-  const shownSrc = mode === "watercolor" ? (traitSpriteFailed ? ROCK_SRC : src) : mode === "clay" ? CLAY_SRC : SVG_FALLBACK_SRC;
+  // Painted trait sprites are front-only; other facings use the turnaround base + SVG trait.
+  const useTurnaround = mode === "watercolor" && facing !== "front";
+  const baseFacingSrc = FACING_SRC[facing];
+  const frontSrc = mode === "watercolor" ? (traitSpriteFailed ? ROCK_SRC : src) : mode === "clay" ? CLAY_SRC : SVG_FALLBACK_SRC;
+  const shownSrc = useTurnaround ? baseFacingSrc : frontSrc;
   const fail = (which: string) => setFailed((f) => (f.includes(which) ? f : [...f, which]));
 
-  const paintedTrait = mode === "watercolor" && shownSrc !== ROCK_SRC;
-  const showSvgTrait = trait && stage !== "baby" && !paintedTrait;
+  const paintedTrait = mode === "watercolor" && facing === "front" && shownSrc !== ROCK_SRC;
+  const showSvgTrait = trait && stage !== "baby" && !paintedTrait && facing !== "back";
   const shape = STAGE_SHAPE[stage];
-  const eyes = mode === "watercolor" ? EYES[shownSrc] : undefined;
+  const eyes = mode === "watercolor" && facing === "front" ? EYES[shownSrc] : undefined;
   const narrowHat = (trait === "antlers" || trait === "horns") && stage !== "baby";
   const lid = hibernating || asleep || anim === "curl" ? "closed" : drowsy ? "heavy" : anim === "cheer" || anim === "proud" ? "happy" : "blink";
+  const hideFaceAccessories = facing === "back";
+  const sideWalk = walking && facing === "side" && mode === "watercolor";
+  const codeWaddle = walking && !sideWalk;
 
   const filters: string[] = [];
   if (tint) filters.push(`hue-rotate(${tint.hue}deg)`, `saturate(${tint.saturate})`);
   if (hibernating) filters.push(wet ? "saturate(0.85) brightness(0.9)" : "saturate(0.18) sepia(0.35) brightness(1.08) contrast(0.88)");
   else if (dryness > 0) filters.push(`saturate(${1 - dryness * 0.55}) sepia(${dryness * 0.25})`);
-  // Match the painting: warmer and brighter toward the window/front, cooler toward the back.
   const back = Math.max(0, Math.min(1, (58 - depthY) / 28));
   if (!hibernating) {
     filters.push(`brightness(${1.04 - back * 0.14})`, `saturate(${1.02 - back * 0.12})`);
@@ -106,35 +169,61 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
   }
   const spriteStyle: CSSProperties = { filter: filters.join(" ") || undefined };
 
-  const sprite = (extra?: string) =>
-    mode === "clay" && clayVideo !== "failed" && !walking && !hibernating ? (
-      <div className={cn("absolute inset-x-0 bottom-0", extra)} style={{ height: `${(483 / SPRITE_H) * 100}%` }}>
+  const spriteImg = (imgSrc: string, extra?: string, absolute = true) => (
+    <Image
+      src={imgSrc}
+      alt=""
+      width={SPRITE_W}
+      height={SPRITE_H}
+      unoptimized
+      draggable={false}
+      onError={() => fail(imgSrc === ROCK_SRC || imgSrc.startsWith("/pet-rock/rock-watercolor") ? (imgSrc.includes("watercolor-") ? imgSrc : ROCK_SRC) : imgSrc)}
+      className={cn(
+        "pointer-events-none w-full select-none",
+        absolute ? "absolute inset-x-0 bottom-0 h-full" : "h-full",
+        extra,
+      )}
+    />
+  );
+
+  const clayIdle =
+    mode === "clay" && clayVideo !== "failed" && !walking && !hibernating && facing === "front" ? (
+      <div className="absolute inset-x-0 bottom-0" style={{ height: `${(483 / SPRITE_H) * 100}%` }}>
         <KeyedIdleVideo hidden={clayVideo !== "ready"} onReady={() => setClayVideo("ready")} onFail={() => setClayVideo("failed")} />
         {clayVideo !== "ready" ? (
           <Image src={CLAY_SRC} alt="" width={480} height={483} unoptimized draggable={false} className="absolute inset-0 h-full w-full select-none" onError={() => fail(CLAY_SRC)} />
         ) : null}
       </div>
-    ) : (
-      <Image
-        src={shownSrc}
-        alt=""
-        width={SPRITE_W}
-        height={mode === "watercolor" ? SPRITE_H : 483}
-        unoptimized
-        draggable={false}
-        onError={() => fail(mode === "watercolor" ? (shownSrc === ROCK_SRC ? ROCK_SRC : shownSrc) : mode === "clay" ? CLAY_SRC : SVG_FALLBACK_SRC)}
-        className={cn(
-          "pointer-events-none absolute inset-x-0 bottom-0 w-full select-none",
-          mode === "watercolor" ? "h-full" : "h-[81.9%] object-contain",
-          extra,
-        )}
-      />
-    );
+    ) : null;
 
-  const rig = walking || ((anim === "trick" || anim === "fumble") && motion === "wave");
+  const waveRig = (anim === "trick" || anim === "fumble") && motion === "wave" && facing === "front";
+
+  const body = () => {
+    if (clayIdle) return clayIdle;
+    if (sideWalk) {
+      return (
+        <>
+          {spriteImg(ROCK_SIDE_SRC, "pet-rock-side-a")}
+          {spriteImg(ROCK_SIDE_STEP_SRC, "pet-rock-side-b")}
+        </>
+      );
+    }
+    if (waveRig) {
+      return (
+        <>
+          {spriteImg(shownSrc, "pet-rock-rig-body")}
+          <div className="absolute inset-0">{spriteImg(shownSrc, "pet-rock-rig-left")}</div>
+          <div className={cn("absolute inset-0", anim === "trick" ? "pet-rock-wave-limb" : "pet-rock-wave-flop")}>{spriteImg(shownSrc, "pet-rock-rig-right")}</div>
+        </>
+      );
+    }
+    return spriteImg(shownSrc);
+  };
+
+  const maskSrc = sideWalk ? ROCK_SIDE_SRC : shownSrc;
 
   return (
-    <div className={cn("pet-rock-figure relative", walking && "pet-rock-figure-walk", className)}>
+    <div className={cn("pet-rock-figure relative", walking && "pet-rock-figure-walk", sideWalk && "pet-rock-side-step", className)}>
       <span
         className="pet-rock-contact-shadow pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-[50%] bg-stone-900/35 blur-[4px]"
         style={{ bottom: "-1%", width: "70%", height: "9%" }}
@@ -143,78 +232,78 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
       <div className="relative origin-bottom" style={{ transform: `scale(${shape.scale * shape.sx}, ${shape.scale * shape.sy})`, transition: "transform 1.2s ease" }}>
         <div
           ref={motionRef}
-          className={cn("relative origin-bottom", animClass(anim, motion, asleep), walking && "pet-rock-walk")}
-          style={{ "--pr-beats": look.beats ?? 6, "--pr-lean": walkLean * 5 } as CSSProperties}
+          className={cn(
+            "relative origin-bottom",
+            animClass(anim, motion, asleep),
+            sideWalk && "pet-rock-walk-side",
+            codeWaddle && "pet-rock-walk-waddle",
+          )}
+          style={{ "--pr-beats": look.beats ?? 6, "--pr-lean": walkLean * 4 } as CSSProperties}
           onAnimationEnd={(e) => {
             if (e.target === e.currentTarget) onAnimEnd();
           }}
         >
           <div className={cn("relative origin-bottom", hibernating ? "pet-rock-breathe-slow" : asleep ? "pet-rock-breathe-slow" : "pet-rock-breathe")}>
-            <div className={cn("relative w-full", hibernating && "pet-rock-curled-body")} style={{ aspectRatio: `${SPRITE_W} / ${SPRITE_H}` }}>
-              {/* Warm window-side rim light (from the top-left). */}
+            <div
+              key={turnKey}
+              className={cn("pet-rock-turn relative w-full", facingFlip && "pet-rock-face-flip")}
+              style={{ aspectRatio: `${SPRITE_W} / ${SPRITE_H}` }}
+            >
+              {/* Warm window-side rim light (from the top-left in stage space; flip with the sprite). */}
               <span
                 className="pet-rock-rim-light pointer-events-none absolute inset-0 mix-blend-screen"
                 style={{
-                  background: "radial-gradient(120% 80% at 18% 28%, rgb(255 236 180 / 0.34), transparent 55%)",
+                  background: facingFlip
+                    ? "radial-gradient(120% 80% at 82% 28%, rgb(255 236 180 / 0.34), transparent 55%)"
+                    : "radial-gradient(120% 80% at 18% 28%, rgb(255 236 180 / 0.34), transparent 55%)",
                   opacity: dayPart === "night" ? 0.2 : dayPart === "dusk" ? 0.45 : 0.55,
-                  maskImage: `url(${shownSrc})`,
-                  WebkitMaskImage: `url(${shownSrc})`,
+                  maskImage: `url(${maskSrc})`,
+                  WebkitMaskImage: `url(${maskSrc})`,
                   maskSize: "100% 100%",
                   WebkitMaskSize: "100% 100%",
                 }}
                 aria-hidden
               />
               <div className="absolute inset-0" style={spriteStyle}>
-              {rig ? (
-                <>
-                  {sprite("pet-rock-rig-body")}
-                  <div className={cn("absolute inset-0", walking ? "pet-rock-step-left" : "")}>{sprite("pet-rock-rig-left")}</div>
-                  <div className={cn("absolute inset-0", walking ? "pet-rock-step-right" : anim === "trick" ? "pet-rock-wave-limb" : "pet-rock-wave-flop")}>
-                    {sprite("pet-rock-rig-right")}
+                {body()}
+
+                {hibernating && !wet && mode === "watercolor" && facing === "front" ? (
+                  <div
+                    className="pet-rock-cracks absolute inset-0"
+                    style={{ maskImage: `url(${shownSrc})`, WebkitMaskImage: `url(${shownSrc})`, maskSize: "100% 100%", WebkitMaskSize: "100% 100%" }}
+                  >
+                    <CracksArt />
                   </div>
-                </>
-              ) : (
-                sprite()
-              )}
+                ) : null}
 
-              {hibernating && !wet && mode === "watercolor" ? (
-                <div
-                  className="pet-rock-cracks absolute inset-0"
-                  style={{ maskImage: `url(${shownSrc})`, WebkitMaskImage: `url(${shownSrc})`, maskSize: "100% 100%", WebkitMaskSize: "100% 100%" }}
-                >
-                  <CracksArt />
-                </div>
-              ) : null}
+                {eyes ? (
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+                    {eyes.map(([x, y, w, h], i) => (
+                      <g key={i} className={cn("pet-rock-lid", `pet-rock-lid-${lid}`)} style={{ animationDelay: `${i * 0.04}s` }}>
+                        <ellipse cx={x + w / 2} cy={y + h / 2} rx={w * 0.7} ry={h * 0.62} className="pet-rock-lid-skin" />
+                        <path
+                          d={`M${x - w * 0.05} ${y + h * 0.62} Q${x + w / 2} ${y + h * 0.86} ${x + w * 1.05} ${y + h * 0.62}`}
+                          className="fill-none stroke-indigo-950/80"
+                          strokeWidth="0.9"
+                          strokeLinecap="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      </g>
+                    ))}
+                  </svg>
+                ) : null}
 
-              {eyes ? (
-                <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-                  {eyes.map(([x, y, w, h], i) => (
-                    <g key={i} className={cn("pet-rock-lid", `pet-rock-lid-${lid}`)} style={{ animationDelay: `${i * 0.04}s` }}>
-                      <ellipse cx={x + w / 2} cy={y + h / 2} rx={w * 0.7} ry={h * 0.62} className="pet-rock-lid-skin" />
-                      <path
-                        d={`M${x - w * 0.05} ${y + h * 0.62} Q${x + w / 2} ${y + h * 0.86} ${x + w * 1.05} ${y + h * 0.62}`}
-                        className="fill-none stroke-indigo-950/80"
-                        strokeWidth="0.9"
-                        strokeLinecap="round"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    </g>
-                  ))}
-                </svg>
-              ) : null}
+                {mode === "watercolor" && facing === "front" ? (
+                  <div className="pet-rock-mouth absolute" style={{ left: "43%", top: "54.5%", width: "16%", height: "9%" }} aria-hidden>
+                    <MouthArt />
+                  </div>
+                ) : null}
 
-              {mode === "watercolor" ? (
-                <div className="pet-rock-mouth absolute" style={{ left: "43%", top: "54.5%", width: "16%", height: "9%" }} aria-hidden>
-                  <MouthArt />
-                </div>
-              ) : null}
-
-              {showSvgTrait ? (
-                <div className={cn("pointer-events-none absolute inset-0", stage === "little" ? "pet-rock-sprout" : "")} aria-hidden>
-                  <TraitArt trait={trait} />
-                </div>
-              ) : null}
-
+                {showSvgTrait ? (
+                  <div className={cn("pointer-events-none absolute inset-0", stage === "little" ? "pet-rock-sprout" : "")} aria-hidden>
+                    <TraitArt trait={trait} />
+                  </div>
+                ) : null}
               </div>
 
               {outfit?.head ? (
@@ -222,7 +311,7 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
                   <OutfitArt item={outfit.head} narrowHat={narrowHat} />
                 </div>
               ) : null}
-              {outfit?.neck ? (
+              {outfit?.neck && !(hideFaceAccessories && outfit.neck === "glasses") ? (
                 <div className="pointer-events-none absolute inset-0" aria-hidden>
                   <OutfitArt item={outfit.neck} narrowHat={narrowHat} />
                 </div>

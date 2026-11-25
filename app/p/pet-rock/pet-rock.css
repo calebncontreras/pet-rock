@@ -277,26 +277,68 @@
   85% { transform: rotate(3deg); }
 }
 
-/* ---------- Waddle: weighted bob, squash/stretch, lean, and contact shadow ---------- */
+/* ---------- Walk: stepping (no hop). Side = 2-frame cycle; other views = code waddle. ---------- */
 
-.pet-rock-figure .pet-rock-walk {
-  animation: pet-rock-walk 0.42s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+/* Side view: alternate neutral / mid-step sprites, small bob + sway, feet stay on the ground. */
+.pet-rock-walk-side {
+  animation: pet-rock-walk-side 0.38s ease-in-out infinite;
 }
-@keyframes pet-rock-walk {
-  0% { transform: rotate(calc(var(--pr-lean, 0) * 1deg - 5deg)) translateY(0) scale(1.06, 0.9); }
-  22% { transform: rotate(calc(var(--pr-lean, 0) * 1deg - 1deg)) translateY(-4.5%) scale(0.96, 1.06); }
-  50% { transform: rotate(calc(var(--pr-lean, 0) * 1deg + 5deg)) translateY(0) scale(1.06, 0.9); }
-  72% { transform: rotate(calc(var(--pr-lean, 0) * 1deg + 1deg)) translateY(-4.5%) scale(0.96, 1.06); }
-  100% { transform: rotate(calc(var(--pr-lean, 0) * 1deg - 5deg)) translateY(0) scale(1.06, 0.9); }
+@keyframes pet-rock-walk-side {
+  0%, 100% { transform: translateY(0) rotate(calc(var(--pr-lean, 0) * 1deg - 1.5deg)); }
+  50% { transform: translateY(-2.5px) rotate(calc(var(--pr-lean, 0) * 1deg + 1.5deg)); }
 }
+.pet-rock-side-step .pet-rock-side-a,
+.pet-rock-side-step .pet-rock-side-b {
+  transition: none;
+}
+.pet-rock-side-step .pet-rock-side-a {
+  animation: pet-rock-frame-a 0.38s steps(1, end) infinite;
+}
+.pet-rock-side-step .pet-rock-side-b {
+  animation: pet-rock-frame-b 0.38s steps(1, end) infinite;
+}
+@keyframes pet-rock-frame-a {
+  0%, 49.9% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@keyframes pet-rock-frame-b {
+  0%, 49.9% { opacity: 0; }
+  50%, 100% { opacity: 1; }
+}
+
+/* Front / three-quarter / back: gentle body rock, tiny foot lift feel, no air time. */
+.pet-rock-walk-waddle {
+  animation: pet-rock-walk-waddle 0.44s ease-in-out infinite;
+}
+@keyframes pet-rock-walk-waddle {
+  0%, 100% { transform: rotate(calc(var(--pr-lean, 0) * 1deg - 3deg)) translateY(0) scale(1.01, 0.99); }
+  50% { transform: rotate(calc(var(--pr-lean, 0) * 1deg + 3deg)) translateY(-1.5px) scale(0.99, 1.01); }
+}
+
 .pet-rock-rig-body { clip-path: inset(0 0 13% 0); }
 .pet-rock-rig-left { clip-path: inset(85% 50% 0 0); }
 .pet-rock-rig-right { clip-path: inset(85% 0 0 50%); }
-.pet-rock-step-left { animation: pet-rock-step 0.42s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
-.pet-rock-step-right { animation: pet-rock-step 0.42s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite 0.21s; }
-@keyframes pet-rock-step {
-  0%, 100% { transform: translateY(0) scaleY(1); }
-  50% { transform: translateY(-7%) scaleY(1.04); }
+
+/* Quick turn blend between views (squash on scaleX so it never pops). */
+.pet-rock-turn {
+  animation: pet-rock-turn 0.15s ease-out;
+  transform-origin: 50% 100%;
+}
+@keyframes pet-rock-turn {
+  0% { transform: scaleX(0.08); opacity: 0.65; }
+  55% { transform: scaleX(1.06); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+.pet-rock-face-flip {
+  transform: scaleX(-1);
+}
+.pet-rock-face-flip.pet-rock-turn {
+  animation-name: pet-rock-turn-flip;
+}
+@keyframes pet-rock-turn-flip {
+  0% { transform: scaleX(-0.08); opacity: 0.65; }
+  55% { transform: scaleX(-1.06); opacity: 1; }
+  100% { transform: scaleX(-1); opacity: 1; }
 }
 
 .pet-rock-contact-shadow {
@@ -304,12 +346,11 @@
   transition: width 0.2s ease, height 0.2s ease, opacity 0.2s ease;
 }
 .pet-rock-figure-walk .pet-rock-contact-shadow {
-  animation: pet-rock-shadow-step 0.42s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: pet-rock-shadow-step 0.38s ease-in-out infinite;
 }
 @keyframes pet-rock-shadow-step {
-  0%, 100% { transform: translateX(-50%) scale(1.12, 0.92); opacity: 0.4; }
-  22%, 72% { transform: translateX(-50%) scale(0.7, 0.78); opacity: 0.2; }
-  50% { transform: translateX(-50%) scale(1.12, 0.92); opacity: 0.4; }
+  0%, 100% { transform: translateX(-50%) scale(1.05, 0.95); opacity: 0.38; }
+  50% { transform: translateX(-50%) scale(0.88, 0.88); opacity: 0.28; }
 }
 
 .pet-rock-moss-tuft {

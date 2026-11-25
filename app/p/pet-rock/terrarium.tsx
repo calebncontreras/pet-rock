@@ -18,6 +18,7 @@ import {
   type Action,
   type CushionSpot,
   type OutfitId,
+  type RockFacing,
   type RockId,
   type RockSpot,
   type Sibling,
@@ -86,8 +87,12 @@ const ROCK_RATIO = 1.23;
 /** Rock hit boxes hug the body: the sprite's transparent corners overflow the box and don't take taps. */
 const HIT_W = 0.8;
 const HIT_H = 0.9;
-const MAIN_W = 29;
-const SIB_W = 16.5;
+/** ~57% of the old 29cqmin so he reads as a little pebble in a big bowl. */
+const MAIN_W = 16.5;
+/** Siblings stay about 55% of Pebble. */
+const SIB_W = 9.1;
+/** 44px on a 280px stage — hit boxes never shrink below this. */
+const MIN_HIT = 15.8;
 const SIB_NUDGES: Pt[] = Array.from({ length: 41 }, (_, i) => (i - 20) * 2)
   .flatMap((dx) => [0, -3, 3, -6, 6, -9, 9, -12, -15, -18, -24, -30].map((dy) => ({ x: dx, y: dy })))
   .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
@@ -530,9 +535,11 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
 
   // Hit boxes in stage % (the stage is square, so cqmin = %). Siblings never land on Pebble, the dish, or the bed.
   const footBox = (p: Pt, w: number, h: number): Box => ({ l: p.x - w / 2, r: p.x + w / 2, t: p.y - h, b: p.y });
-  const rockBox = (p: Pt, spriteW: number): Box => footBox(p, spriteW * HIT_W, spriteW * ROCK_RATIO * HIT_H);
+  const rockBox = (p: Pt, spriteW: number): Box =>
+    footBox(p, Math.max(MIN_HIT, spriteW * HIT_W), Math.max(MIN_HIT, spriteW * ROCK_RATIO * HIT_H));
   /** Sibling hit box, at least the 44px minimum on a 280px stage. */
-  const sibBox = (p: Pt): Box => footBox(p, Math.max(15.8, SIB_W * depth(p.y) * HIT_W), Math.max(15.8, SIB_W * depth(p.y) * ROCK_RATIO * HIT_H));
+  const sibBox = (p: Pt): Box =>
+    footBox(p, Math.max(MIN_HIT, SIB_W * depth(p.y) * HIT_W), Math.max(MIN_HIT, SIB_W * depth(p.y) * ROCK_RATIO * HIT_H));
   const placeSiblings = (): Pt[] => {
     const inBed = asleep || state.sleep === "settling";
     const preferred = hatched.map((s, i) => (inBed ? SIBLING_BED[i % 3] : { x: main.x + SIBLING_OFFSETS[s.slot % 3].x, y: main.y + SIBLING_OFFSETS[s.slot % 3].y }));
@@ -571,8 +578,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const keepsakeSpots = placeKeepsakes();
 
   const pebbleBox = (p: Pt): Box => {
-    const w = Math.max(15.8, 12 * depth(p.y));
-    const h = Math.max(15.8, 10 * depth(p.y));
+    const w = Math.max(MIN_HIT, 12 * depth(p.y));
+    const h = Math.max(MIN_HIT, 10 * depth(p.y));
     return footBox(p, w, h);
   };
   const placePebbles = (): Pt[] => {
@@ -592,7 +599,22 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const pebbleById = Object.fromEntries(state.siblings.filter((s) => s.phase !== "hatched").map((s, i) => [s.id, pebbleSpots[i]]));
 
   const walkFrom = SPOTS[arrived] ?? main;
-  const walkLean = walking ? Math.sign(main.x - walkFrom.x) || Math.sign(main.y - walkFrom.y) * 0.3 : 0;
+  const walkDx = main.x - walkFrom.x;
+  const walkDy = main.y - walkFrom.y;
+  const walkLean = walking ? Math.sign(walkDx) || Math.sign(walkDy) * 0.3 : 0;
+  /** Idle / bite / sip / tricks / gift / sleep face front; only travel picks a turnaround view. */
+  const frontAnims = new Set(["bite", "sip", "trick", "fumble", "proud", "cheer", "nuzzle", "curl", "stretch"]);
+  const faceFront = !walking || asleep || state.hibernating || state.giftOpen || frontAnims.has(state.anim);
+  let facing: RockFacing = "front";
+  let facingFlip = false;
+  if (!faceFront) {
+    const ax = Math.abs(walkDx);
+    const ay = Math.abs(walkDy);
+    if (walkDy < -1.5 && ay >= ax * 0.85) facing = "back";
+    else if (walkDy > 1.5 && ay >= ax * 0.45) facing = "threeQuarter";
+    else facing = "side";
+    facingFlip = walkDx < -0.5;
+  }
 
   return (
     <div
@@ -821,8 +843,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
             )}
             style={{
               ...at(p),
-              width: `${SIB_W * depth(p.y) * HIT_W}cqmin`,
-              height: `${SIB_W * depth(p.y) * ROCK_RATIO * HIT_H}cqmin`,
+              width: `${Math.max(MIN_HIT, SIB_W * depth(p.y) * HIT_W)}cqmin`,
+              height: `${Math.max(MIN_HIT, SIB_W * depth(p.y) * ROCK_RATIO * HIT_H)}cqmin`,
               minWidth: 44,
               minHeight: 44,
               transition: "left 1.7s cubic-bezier(0.4, 0, 0.2, 1), top 1.7s cubic-bezier(0.4, 0, 0.2, 1), width 1.7s cubic-bezier(0.4, 0, 0.2, 1), height 1.7s cubic-bezier(0.4, 0, 0.2, 1)",
@@ -838,6 +860,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
                   motion: s.motion,
                   walking: walking && !sleepy,
                   walkLean: walking && !sleepy ? walkLean : 0,
+                  facing: faceFront || sleepy ? "front" : facing,
+                  facingFlip: faceFront || sleepy ? false : facingFlip,
                   asleep: sleepy && !state.hibernating,
                   drowsy: state.sleep === "drowsy",
                   hibernating: false,
@@ -885,8 +909,10 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         )}
         style={{
           ...at(main, mainZ),
-          width: `${MAIN_W * mainScale * HIT_W}cqmin`,
-          height: `${MAIN_W * mainScale * ROCK_RATIO * HIT_H}cqmin`,
+          width: `${Math.max(MIN_HIT, MAIN_W * mainScale * HIT_W)}cqmin`,
+          height: `${Math.max(MIN_HIT, MAIN_W * mainScale * ROCK_RATIO * HIT_H)}cqmin`,
+          minWidth: 44,
+          minHeight: 44,
           transition: `left ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), top ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), height ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
           touchAction: "none",
         }}
@@ -900,6 +926,8 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               motion: state.motion,
               walking,
               walkLean,
+              facing,
+              facingFlip,
               asleep,
               drowsy: state.sleep === "drowsy" || state.sleep === "chanting",
               hibernating: state.hibernating,

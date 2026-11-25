@@ -6,6 +6,12 @@ export const ROCK_NAME = "Pebble";
 export const SPRITE_W = 480;
 export const SPRITE_H = 590;
 export const ROCK_SRC = "/pet-rock/rock-watercolor.png";
+/** Turnaround views (facing right). Mirror in CSS for left. */
+export const ROCK_SIDE_SRC = "/pet-rock/rock-watercolor-side.png";
+export const ROCK_SIDE_STEP_SRC = "/pet-rock/rock-watercolor-sidestep.png";
+export const ROCK_THREE_Q_SRC = "/pet-rock/rock-watercolor-34.png";
+export const ROCK_BACK_SRC = "/pet-rock/rock-watercolor-back.png";
+export type RockFacing = "front" | "side" | "threeQuarter" | "back";
 /** Fallbacks if the watercolor sprite can't load: the clay photo (with its idle loop) and the hand-drawn SVG. */
 export const CLAY_SRC = "/pet-rock/rock-clay.png";
 export const CLAY_IDLE_VIDEO_SRC = "/pet-rock/rock-clay-idle.mp4";
