@@ -39,6 +39,8 @@ export type RockLook = {
   animKey: number;
   motion: Motion | null;
   walking: boolean;
+  /** Lean into the walk: -1 left, 1 right (fractional ok). */
+  walkLean?: number;
   asleep: boolean;
   drowsy: boolean;
   hibernating: boolean;
@@ -51,6 +53,10 @@ export type RockLook = {
   tint?: { hue: number; saturate: number };
   /** Bop count for the song dance. */
   beats?: number;
+  /** Feet row in the bowl (stage %); used to darken him toward the back. */
+  depthY?: number;
+  /** Day part so his tint matches the painting. */
+  dayPart?: "morning" | "day" | "dusk" | "night";
 };
 
 function animClass(anim: Anim, motion: Motion | null, asleep: boolean) {
@@ -61,7 +67,7 @@ function animClass(anim: Anim, motion: Motion | null, asleep: boolean) {
 }
 
 export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onAnimEnd: () => void; className?: string }) {
-  const { src, anim, animKey, motion, walking, asleep, drowsy, hibernating, wet, dryness, stage, trait, outfit, tint } = look;
+  const { src, anim, animKey, motion, walking, walkLean = 0, asleep, drowsy, hibernating, wet, dryness, stage, trait, outfit, tint, depthY = 68, dayPart = "day" } = look;
   const [failed, setFailed] = useState<string[]>([]);
   const [clayVideo, setClayVideo] = useState<"loading" | "ready" | "failed">("loading");
   const motionRef = useRef<HTMLDivElement>(null);
@@ -90,6 +96,14 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
   if (tint) filters.push(`hue-rotate(${tint.hue}deg)`, `saturate(${tint.saturate})`);
   if (hibernating) filters.push(wet ? "saturate(0.85) brightness(0.9)" : "saturate(0.18) sepia(0.35) brightness(1.08) contrast(0.88)");
   else if (dryness > 0) filters.push(`saturate(${1 - dryness * 0.55}) sepia(${dryness * 0.25})`);
+  // Match the painting: warmer and brighter toward the window/front, cooler toward the back.
+  const back = Math.max(0, Math.min(1, (58 - depthY) / 28));
+  if (!hibernating) {
+    filters.push(`brightness(${1.04 - back * 0.14})`, `saturate(${1.02 - back * 0.12})`);
+    if (dayPart === "dusk") filters.push("sepia(0.18)", "hue-rotate(-8deg)");
+    if (dayPart === "night") filters.push("brightness(0.82)", "saturate(0.75)", "hue-rotate(12deg)");
+    if (dayPart === "morning") filters.push("sepia(0.06)");
+  }
   const spriteStyle: CSSProperties = { filter: filters.join(" ") || undefined };
 
   const sprite = (extra?: string) =>
@@ -120,19 +134,36 @@ export function RockFigure({ look, onAnimEnd, className }: { look: RockLook; onA
   const rig = walking || ((anim === "trick" || anim === "fumble") && motion === "wave");
 
   return (
-    <div className={cn("pet-rock-figure relative", className)}>
-      <span className="pointer-events-none absolute -bottom-[2%] left-[14%] h-[7%] w-[72%] rounded-[50%] bg-stone-700/20 blur-[3px]" aria-hidden />
+    <div className={cn("pet-rock-figure relative", walking && "pet-rock-figure-walk", className)}>
+      <span
+        className="pet-rock-contact-shadow pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-[50%] bg-stone-900/35 blur-[4px]"
+        style={{ bottom: "-1%", width: "70%", height: "9%" }}
+        aria-hidden
+      />
       <div className="relative origin-bottom" style={{ transform: `scale(${shape.scale * shape.sx}, ${shape.scale * shape.sy})`, transition: "transform 1.2s ease" }}>
         <div
           ref={motionRef}
           className={cn("relative origin-bottom", animClass(anim, motion, asleep), walking && "pet-rock-walk")}
-          style={{ "--pr-beats": look.beats ?? 6 } as CSSProperties}
+          style={{ "--pr-beats": look.beats ?? 6, "--pr-lean": walkLean * 5 } as CSSProperties}
           onAnimationEnd={(e) => {
             if (e.target === e.currentTarget) onAnimEnd();
           }}
         >
           <div className={cn("relative origin-bottom", hibernating ? "pet-rock-breathe-slow" : asleep ? "pet-rock-breathe-slow" : "pet-rock-breathe")}>
             <div className={cn("relative w-full", hibernating && "pet-rock-curled-body")} style={{ aspectRatio: `${SPRITE_W} / ${SPRITE_H}` }}>
+              {/* Warm window-side rim light (from the top-left). */}
+              <span
+                className="pet-rock-rim-light pointer-events-none absolute inset-0 mix-blend-screen"
+                style={{
+                  background: "radial-gradient(120% 80% at 18% 28%, rgb(255 236 180 / 0.34), transparent 55%)",
+                  opacity: dayPart === "night" ? 0.2 : dayPart === "dusk" ? 0.45 : 0.55,
+                  maskImage: `url(${shownSrc})`,
+                  WebkitMaskImage: `url(${shownSrc})`,
+                  maskSize: "100% 100%",
+                  WebkitMaskSize: "100% 100%",
+                }}
+                aria-hidden
+              />
               <div className="absolute inset-0" style={spriteStyle}>
               {rig ? (
                 <>

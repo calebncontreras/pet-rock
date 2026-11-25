@@ -277,23 +277,63 @@
   85% { transform: rotate(3deg); }
 }
 
-/* ---------- Waddle rig: body plus two limb strips that step in turn ---------- */
+/* ---------- Waddle: weighted bob, squash/stretch, lean, and contact shadow ---------- */
 
 .pet-rock-figure .pet-rock-walk {
-  animation: pet-rock-walk 0.36s ease-in-out infinite;
+  animation: pet-rock-walk 0.42s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 @keyframes pet-rock-walk {
-  0%, 100% { transform: rotate(-3deg) translateY(0); }
-  50% { transform: rotate(3deg) translateY(-2%); }
+  0% { transform: rotate(calc(var(--pr-lean, 0) * 1deg - 5deg)) translateY(0) scale(1.06, 0.9); }
+  22% { transform: rotate(calc(var(--pr-lean, 0) * 1deg - 1deg)) translateY(-4.5%) scale(0.96, 1.06); }
+  50% { transform: rotate(calc(var(--pr-lean, 0) * 1deg + 5deg)) translateY(0) scale(1.06, 0.9); }
+  72% { transform: rotate(calc(var(--pr-lean, 0) * 1deg + 1deg)) translateY(-4.5%) scale(0.96, 1.06); }
+  100% { transform: rotate(calc(var(--pr-lean, 0) * 1deg - 5deg)) translateY(0) scale(1.06, 0.9); }
 }
 .pet-rock-rig-body { clip-path: inset(0 0 13% 0); }
 .pet-rock-rig-left { clip-path: inset(85% 50% 0 0); }
 .pet-rock-rig-right { clip-path: inset(85% 0 0 50%); }
-.pet-rock-step-left { animation: pet-rock-step 0.36s ease-in-out infinite; }
-.pet-rock-step-right { animation: pet-rock-step 0.36s ease-in-out infinite 0.18s; }
+.pet-rock-step-left { animation: pet-rock-step 0.42s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.pet-rock-step-right { animation: pet-rock-step 0.42s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite 0.21s; }
 @keyframes pet-rock-step {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4%); }
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-7%) scaleY(1.04); }
+}
+
+.pet-rock-contact-shadow {
+  transform-origin: 50% 50%;
+  transition: width 0.2s ease, height 0.2s ease, opacity 0.2s ease;
+}
+.pet-rock-figure-walk .pet-rock-contact-shadow {
+  animation: pet-rock-shadow-step 0.42s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes pet-rock-shadow-step {
+  0%, 100% { transform: translateX(-50%) scale(1.12, 0.92); opacity: 0.4; }
+  22%, 72% { transform: translateX(-50%) scale(0.7, 0.78); opacity: 0.2; }
+  50% { transform: translateX(-50%) scale(1.12, 0.92); opacity: 0.4; }
+}
+
+.pet-rock-moss-tuft {
+  border-radius: 60% 40% 50% 50%;
+  background: radial-gradient(ellipse at 40% 40%, rgb(120 160 70 / 0.55), rgb(60 100 45 / 0.15) 70%, transparent 75%);
+  filter: blur(0.4px);
+  transform-origin: 50% 100%;
+}
+.pet-rock-moss-sway {
+  animation: pet-rock-moss-sway 0.55s ease-in-out 2;
+}
+@keyframes pet-rock-moss-sway {
+  0%, 100% { transform: translate(-50%, -100%) rotate(0deg) scaleX(1); }
+  30% { transform: translate(-50%, -100%) rotate(-9deg) scaleX(1.08); }
+  60% { transform: translate(-50%, -100%) rotate(7deg) scaleX(0.94); }
+}
+
+.pet-rock-bed-dip {
+  animation: pet-rock-bed-dip 0.9s ease-out forwards;
+}
+@keyframes pet-rock-bed-dip {
+  0% { transform: translate(-50%, -50%) scale(0.6, 0.4); opacity: 0; }
+  40% { transform: translate(-50%, -40%) scale(1.05, 0.85); opacity: 0.55; }
+  100% { transform: translate(-50%, -35%) scale(1, 0.7); opacity: 0.35; }
 }
 .pet-rock-wave-limb {
   transform-origin: 60% 92%;
