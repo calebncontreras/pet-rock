@@ -226,8 +226,12 @@ export type SceneHandlers = {
 };
 
 let fxId = 0;
-/** Last sibling feet (stage %), kept across renders so walks can route around Pebble. */
-const lastSibSpots: Record<number, Pt> = {};
+/** Parking feet during the away-gift walk so siblings stay off Pebble's gift↔home path. */
+const SIB_PARK: Pt[] = [
+  { x: 30, y: 44 },
+  { x: 78, y: 44 },
+  { x: 38, y: 38 },
+];
 
 export function Terrarium({ state, dispatch, handlers, children }: { state: State; dispatch: Dispatch<Action>; handlers: SceneHandlers; children?: ReactNode }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -236,11 +240,44 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const [wiggle, setWiggle] = useState<{ id: string; key: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [warming, setWarming] = useState<number | null>(null);
+  /** Sibling feet currently on screen; only advances after Pebble finishes his walk. */
+  const [heldSibs, setHeldSibs] = useState<{ key: string; n: number; spots: Pt[] }>({ key: "", n: -1, spots: [] });
+  /** Extra park after giftFlow ends so CSS can finish the gift↔home waddle (incl. early abort). */
+  const [parkHold, setParkHold] = useState(false);
+  const [flowSeen, setFlowSeen] = useState(false);
+  /** One-tick snap after parking so siblings teleport beside him instead of easing through his box. */
+  const [returnSnap, setReturnSnap] = useState(false);
   const lastTap = useRef<Record<number, number>>({});
   const lastNudge = useRef(0);
 
   const walking = arrived !== state.rockSpot;
   const taskKey = state.task ? `${state.task.kind}-${"foodId" in state.task ? state.task.foodId : ""}` : "";
+  const giftFlow = !!(state.giftOpen || state.task?.kind === "gift" || state.rockSpot === "gift");
+  // Arm hold on the gift-open edge (same render); clear flowSeen on close without dropping the hold.
+  if (giftFlow && !flowSeen) {
+    setFlowSeen(true);
+    setParkHold(true);
+  } else if (!giftFlow && flowSeen) {
+    setFlowSeen(false);
+  }
+  const giftPark = giftFlow || parkHold;
+  const sibEase = !giftPark && !returnSnap;
+
+  // After giftFlow ends, keep parking until his CSS walk settles, then snap-release.
+  useEffect(() => {
+    if (giftFlow || !parkHold) return;
+    const t = window.setTimeout(() => {
+      setParkHold(false);
+      setReturnSnap(true);
+    }, MOVE_MS + 80);
+    return () => window.clearTimeout(t);
+  }, [giftFlow, parkHold]);
+
+  useEffect(() => {
+    if (!returnSnap) return;
+    const t = window.setTimeout(() => setReturnSnap(false), 64);
+    return () => window.clearTimeout(t);
+  }, [returnSnap]);
 
   useEffect(() => {
     const spot = state.rockSpot;
@@ -542,22 +579,49 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     footBox(p, Math.max(MIN_HIT, SIB_W * depth(p.y) * HIT_W), Math.max(MIN_HIT, SIB_W * depth(p.y) * ROCK_RATIO * HIT_H));
   const placeSiblings = (): Pt[] => {
     const inBed = asleep || state.sleep === "settling";
-    const preferred = hatched.map((s, i) => (inBed ? SIBLING_BED[i % 3] : { x: main.x + SIBLING_OFFSETS[s.slot % 3].x, y: main.y + SIBLING_OFFSETS[s.slot % 3].y }));
+    // During the away-gift walk, park off the gift↔home corridor instead of following him.
+    const preferred = hatched.map((s, i) =>
+      inBed ? SIBLING_BED[i % 3] : giftPark ? SIB_PARK[s.slot % 3] : { x: main.x + SIBLING_OFFSETS[s.slot % 3].x, y: main.y + SIBLING_OFFSETS[s.slot % 3].y },
+    );
     const rock = rockBox(main, MAIN_W * mainScale);
     const blocked: Box[] = [rock, DISH_KEEP_OUT];
     if (!inBed) blocked.push(BED_HIT);
-    // Path keep-out is a bit larger so the 1.7s slide doesn't clip through his center.
+    if (giftPark) {
+      const giftPt = SPOTS.gift;
+      const homePt = SPOTS.home;
+      // Block the full gift↔home corridor plus a tall pad — MIN_HIT boxes are ~16% tall.
+      blocked.push(padBox(rockBox(giftPt, MAIN_W * depth(giftPt.y)), 4));
+      blocked.push(padBox(rockBox(homePt, MAIN_W * depth(homePt.y)), 4));
+      blocked.push({
+        l: Math.min(giftPt.x, homePt.x) - 16,
+        r: Math.max(giftPt.x, homePt.x) + 16,
+        t: Math.min(giftPt.y, homePt.y) - 28,
+        b: Math.max(giftPt.y, homePt.y) + 10,
+      });
+      // Also block the visual mid-path when an early close reverses him mid-waddle.
+      const mid = { x: (giftPt.x + homePt.x) / 2, y: (giftPt.y + homePt.y) / 2 };
+      blocked.push(padBox(rockBox(mid, MAIN_W * depth(mid.y)), 5));
+    }
     const avoid = padBox(rock, 3);
     return preferred.map((want, i) => {
-      const id = hatched[i]?.id;
-      const from = id !== undefined ? lastSibSpots[id] : undefined;
+      const from = heldSibs.spots[i];
       const best = placeClear(want, sibBox, blocked, SIB_NUDGES, undefined, { from, avoidPath: avoid });
       blocked.push(sibBox(best));
-      if (id !== undefined) lastSibSpots[id] = best;
       return best;
     });
   };
-  const siblingSpots = placeSiblings();
+  const desiredSibSpots = placeSiblings();
+  // Logical key only — placeClear coords can jitter frame-to-frame and must not retrigger commits.
+  const inBed = asleep || state.sleep === "settling";
+  const desiredSibKey = giftPark
+    ? `park|${hatched.map((s) => `${s.id}:${s.slot}`).join(",")}`
+    : `follow|${inBed ? "bed" : state.rockSpot}|${hatched.map((s) => `${s.id}:${s.slot}`).join(",")}`;
+  // Gift flow: park immediately (even while he walks). Otherwise only commit after he settles.
+  const shouldCommit = giftPark || !walking;
+  if (shouldCommit && (heldSibs.key !== desiredSibKey || heldSibs.n !== hatched.length)) {
+    setHeldSibs({ key: desiredSibKey, n: hatched.length, spots: desiredSibSpots });
+  }
+  const siblingSpots = heldSibs.n === hatched.length && heldSibs.spots.length === hatched.length && heldSibs.spots.length > 0 ? heldSibs.spots : desiredSibSpots;
 
   /** Keepsake hit box: song notes use the 48px tap target (17.2% on a 280px stage); others hug the art. */
   const keepBox = (p: Pt, song: boolean): Box => {
@@ -847,11 +911,17 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               height: `${Math.max(MIN_HIT, SIB_W * depth(p.y) * ROCK_RATIO * HIT_H)}cqmin`,
               minWidth: 44,
               minHeight: 44,
-              transition: "left 1.7s cubic-bezier(0.4, 0, 0.2, 1), top 1.7s cubic-bezier(0.4, 0, 0.2, 1), width 1.7s cubic-bezier(0.4, 0, 0.2, 1), height 1.7s cubic-bezier(0.4, 0, 0.2, 1)",
+              // Snap while parked / returning from park; ease only for later follow walks.
+              transition: sibEase
+                ? "left 1.7s cubic-bezier(0.4, 0, 0.2, 1), top 1.7s cubic-bezier(0.4, 0, 0.2, 1), width 1.7s cubic-bezier(0.4, 0, 0.2, 1), height 1.7s cubic-bezier(0.4, 0, 0.2, 1)"
+                : "none",
               touchAction: "none",
             }}
           >
-            <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2" style={{ width: `${SIB_W * depth(p.y)}cqmin`, transition: "width 1.7s cubic-bezier(0.4, 0, 0.2, 1)" }}>
+            <div
+              className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
+              style={{ width: `${SIB_W * depth(p.y)}cqmin`, transition: sibEase ? "width 1.7s cubic-bezier(0.4, 0, 0.2, 1)" : "none" }}
+            >
               <RockFigure
                 look={{
                   src: "/pet-rock/rock-watercolor.png",
