@@ -193,7 +193,7 @@ export const levelSkillValue = (level: number) => [0, 0.2, 0.4, 0.6, 0.85][Math.
 
 export const needCopy: Record<Need, { label: string; ping: string; hint: string; firstLesson: string }> = {
   water: { label: "Water", ping: "Thirsty", hint: "Tap the water dish", firstLesson: "learned that water is nice" },
-  food: { label: "Food", ping: "Hungry", hint: "Double-tap a snack on the sill", firstLesson: "learned that pebble snacks are tasty" },
+  food: { label: "Food", ping: "Hungry", hint: "Double-tap a snack on the table", firstLesson: "learned that pebble snacks are tasty" },
   scratches: { label: "Scratches", ping: "Itchy", hint: `Tap or rub ${ROCK_NAME}`, firstLesson: "learned that scratches feel good" },
 };
 

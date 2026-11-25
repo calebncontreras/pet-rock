@@ -30,14 +30,6 @@ export function WatercolorDefs() {
   );
 }
 
-export function PaperGrain({ className }: { className?: string }) {
-  return (
-    <svg className={className} aria-hidden preserveAspectRatio="none">
-      <rect width="100%" height="100%" filter="url(#pr-paper)" />
-    </svg>
-  );
-}
-
 export function FoodArt({ kind }: { kind: FoodKind }) {
   if (kind === "moss") {
     return (
@@ -69,49 +61,6 @@ export function FoodArt({ kind }: { kind: FoodKind }) {
         <circle cx="10" cy="15" r="1.3" />
         <circle cx="23" cy="13" r="1.4" />
         <circle cx="18" cy="9" r="1" />
-      </g>
-    </svg>
-  );
-}
-
-export function WaterDishArt({ rippling }: { rippling: boolean }) {
-  return (
-    <svg viewBox="0 0 60 30" className="h-full w-full overflow-visible" aria-hidden>
-      <g filter="url(#pr-soft)">
-        <ellipse cx="30" cy="20" rx="28" ry="9" className="fill-stone-400/40" />
-        <ellipse cx="30" cy="16" rx="27" ry="10" className="fill-stone-200" />
-        <ellipse cx="30" cy="15" rx="22" ry="7" className="fill-sky-300/80" />
-        <ellipse cx="24" cy="13" rx="9" ry="2.4" className="fill-white/60" />
-      </g>
-      {rippling ? (
-        <g className="pet-rock-ripple fill-none stroke-white/90" strokeWidth="1.2">
-          <ellipse cx="30" cy="15" rx="6" ry="2" />
-          <ellipse cx="30" cy="15" rx="12" ry="4" />
-        </g>
-      ) : null}
-    </svg>
-  );
-}
-
-/** Round, cushioned dog bed in two layers: the back of the ring and the cushion sit behind him, the front rim sits in front. */
-export function DogBedBack() {
-  return (
-    <svg viewBox="0 0 100 50" className="h-full w-full overflow-visible" aria-hidden>
-      <g filter="url(#pr-wash)">
-        <ellipse cx="50" cy="30" rx="49" ry="19" className="fill-stone-500/20" />
-        <ellipse cx="50" cy="24" rx="48" ry="20" className="fill-rose-300/90" />
-        <ellipse cx="50" cy="26" rx="34" ry="12" className="fill-amber-100" />
-        <ellipse cx="44" cy="24" rx="16" ry="5" className="fill-white/50" />
-      </g>
-    </svg>
-  );
-}
-export function DogBedFront() {
-  return (
-    <svg viewBox="0 0 100 50" className="h-full w-full overflow-visible" aria-hidden>
-      <g filter="url(#pr-wash)">
-        <path d="M2 26 Q50 60 98 26 Q96 46 50 48 Q4 46 2 26 Z" className="fill-rose-300" />
-        <path d="M14 34 Q50 52 86 34" className="fill-none stroke-rose-200/80" strokeWidth="3" strokeLinecap="round" />
       </g>
     </svg>
   );

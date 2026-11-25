@@ -363,7 +363,7 @@ export function PetRockGame() {
             </ul>
             {state.hibernating ? (
               <p className="rounded-xl bg-surface p-3 text-base text-ink-muted">
-                Hibernating, not hurt. Needs are paused. Drag the water dish over him, and tap the window (or the lamp at night).
+                Hibernating, not hurt. Needs are paused. Drag the water dish over him, and tap the window for light.
               </p>
             ) : null}
           </Card>

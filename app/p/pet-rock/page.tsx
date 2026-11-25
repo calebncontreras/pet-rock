@@ -14,7 +14,7 @@ export default function PetRockPage() {
       <PageHeader
         eyebrow="Pet rock game · first playable slice"
         title="Pet rock room"
-        description="Pebble lives in a little terrarium. Tap him for scratches, tap the water dish, double-tap a snack on the sill, and tap the dog bed to sing him to sleep. He grows, learns tricks, and makes you gifts while you're away."
+        description="Pebble lives in a little terrarium. Tap him for scratches, tap the water dish, double-tap a snack on the table, and tap the dog bed to sing him to sleep. He grows, learns tricks, and makes you gifts while you're away."
         actions={
           <ButtonLink href="/" variant="secondary">
             All prototypes

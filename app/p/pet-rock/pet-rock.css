@@ -436,7 +436,7 @@
 }
 
 .pet-rock-cushion {
-  transition: left 1s ease, bottom 1s ease, transform 1s ease;
+  transition: left 1s ease, top 1s ease, width 1s ease, transform 1s ease;
 }
 
 .pet-rock-fade-in { animation: pet-rock-fade-in 0.8s ease both; }

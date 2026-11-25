@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
-import { DogBedBack, DogBedFront, FoodArt, GiftArt, HatBoxArt, HeartArt, OutfitIcon, PaperGrain, PouchArt, SparkleArt, WaterDishArt } from "./art";
+import Image from "next/image";
+import { FoodArt, GiftArt, HatBoxArt, HeartArt, OutfitIcon, PouchArt, SparkleArt } from "./art";
 import { RockFigure } from "./rock";
 import {
   NEED_AT,
@@ -14,7 +15,6 @@ import {
   growthStage,
   mainSprite,
   outfitKey,
-  timeOfDay,
   type Action,
   type CushionSpot,
   type OutfitId,
@@ -24,68 +24,78 @@ import {
   type State,
 } from "./game";
 
-/** Positions are % of the stage: x is the horizontal center, y is where the feet touch the floor. */
+/**
+ * The stage is the square tilt45 painting, so positions are % of the painting: x is the horizontal center,
+ * y is where the feet (or base) touch the floor. Pebble and siblings stay inside FLOOR.
+ */
 type Pt = { x: number; y: number };
+const FLOOR = { cx: 52, cy: 51, rx: 31, ry: 21.5 };
+const inFloor = (p: Pt) => ((p.x - FLOOR.cx) / FLOOR.rx) ** 2 + ((p.y - FLOOR.cy) / FLOOR.ry) ** 2 <= 1;
+/** Depth scale: things toward the back of the bowl (smaller y) paint smaller. 1 at Pebble's home row. */
+const depth = (y: number) => Math.max(0.66, Math.min(1.08, 1 + (y - 68) * 0.0085));
+
 const SPOTS: Record<RockSpot, Pt> = {
-  home: { x: 40, y: 84 },
-  partway: { x: 52, y: 81 },
-  bed: { x: 64, y: 80 },
-  water: { x: 27, y: 88 },
-  food: { x: 43, y: 92 },
-  gift: { x: 40, y: 92 },
-  wanderA: { x: 27, y: 73 },
-  wanderB: { x: 50, y: 72 },
+  home: { x: 63.5, y: 68 },
+  partway: { x: 48, y: 50 },
+  bed: { x: 35.5, y: 37 },
+  water: { x: 46, y: 68 },
+  food: { x: 48, y: 71 },
+  gift: { x: 54, y: 70 },
+  wanderA: { x: 66, y: 46 },
+  wanderB: { x: 42, y: 46 },
 };
-const BED: Pt = { x: 64, y: 85 };
-const DISH: Pt = { x: 14, y: 90 };
-const FOOD_DROP: Pt = { x: 53, y: 94 };
+/** Painted bed (baked into the backdrop); the hit box sits inside its rim. */
+const BED_HIT = { l: 25.5, t: 21, r: 45.5, b: 39.5 };
+const BED_FRONT = { l: 24.51, t: 31.84, r: 46.29, b: 40.04 };
+/** Water dish sprite box, painted out of the backdrop so it can be lifted and poured. */
+const DISH_BOX = { l: 15.43, t: 53.71, r: 29.79, b: 66.5 };
+const DISH: Pt = { x: (DISH_BOX.l + DISH_BOX.r) / 2, y: DISH_BOX.b };
+/** The dish's 48px minimum on a 280px stage (320px phones), for keeping siblings clear of it. */
+const DISH_KEEP_OUT = { l: DISH.x - 9.6, r: DISH.x + 9.6, t: DISH.y - 18, b: DISH.y };
+/** Snacks land in the painted food bowl. */
+const FOOD_DROP: Pt = { x: 31.3, y: 71.5 };
 const SIBLING_OFFSETS: Pt[] = [
   { x: -13, y: 3 },
   { x: 13, y: 4 },
   { x: -21, y: -5 },
 ];
 const SIBLING_BED: Pt[] = [
-  { x: 49, y: 89 },
-  { x: 73, y: 90 },
-  { x: 41, y: 86 },
+  { x: 26, y: 42 },
+  { x: 46, y: 42 },
+  { x: 36, y: 45 },
 ];
 const PEBBLE_SPOTS: Pt[] = [
-  { x: 24, y: 62 },
-  { x: 49, y: 60 },
-  { x: 33, y: 95 },
+  { x: 22, y: 50 },
+  { x: 81, y: 58 },
+  { x: 37, y: 56 },
 ];
-const SILL: Pt[] = [
-  { x: 84.5, y: 44 },
-  { x: 94, y: 44 },
-  { x: 84.5, y: 61 },
+/** Outside the glass, on the table: snacks bottom right, pouch bottom left, hat box top right. */
+const SNACKS: Pt[] = [
+  { x: 91.4, y: 81.4 },
+  { x: 91.4, y: 99 },
+  { x: 74, y: 99 },
 ];
-const POUCH: Pt = { x: 94, y: 61 };
-const HATBOX: Pt = { x: 89, y: 80 };
-/** Portrait stages: the sill is too thin for two 48px items, so they stack and the hat box sits on the wall ledge. */
-const SILL_NARROW: Pt[] = [
-  { x: 89.75, y: 49 },
-  { x: 89.75, y: 64.5 },
-  { x: 89.75, y: 80 },
-];
-const POUCH_NARROW: Pt = { x: 89.75, y: 95.5 };
-const HATBOX_NARROW: Pt = { x: 68, y: 31 };
-const BED_NARROW: Pt = { x: 62, y: 85 };
+const POUCH: Pt = { x: 7.4, y: 99 };
+const HATBOX: Pt = { x: 91, y: 15 };
+const WINDOW = { l: 3, t: 0, w: 25, h: 15 };
+const CUSHION: Record<CushionSpot, Pt & { rotate?: number }> = {
+  start: { x: 46, y: 44 },
+  target: { x: 64, y: 34 },
+  wall: { x: 81, y: 47, rotate: 20 },
+  flipped: { x: 46, y: 44, rotate: 180 },
+  middle: { x: 52, y: 57 },
+};
 
 /** Hit-box sizes in cqmin (min px where the element has one); rock height is width × 1.23. */
 const ROCK_RATIO = 1.23;
-const MAIN_W = 30;
+/** Rock hit boxes hug the body: the sprite's transparent corners overflow the box and don't take taps. */
+const HIT_W = 0.8;
+const HIT_H = 0.9;
+const MAIN_W = 29;
 const SIB_W = 16.5;
-const DISH_SIZE = { w: 22, h: 11, min: 48 };
-const SIB_NUDGES: Pt[] = Array.from({ length: 21 }, (_, i) => (i - 10) * 4)
-  .flatMap((dx) => [0, -6, 6, -12, 12, -18, -24, -30].map((dy) => ({ x: dx, y: dy })))
+const SIB_NUDGES: Pt[] = Array.from({ length: 41 }, (_, i) => (i - 20) * 2)
+  .flatMap((dx) => [0, -3, 3, -6, 6, -9, 9, -12, -15, -18, -24, -30].map((dy) => ({ x: dx, y: dy })))
   .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
-const CUSHION: Record<CushionSpot, Pt & { rotate?: number }> = {
-  start: { x: 30, y: 52 },
-  target: { x: 11, y: 54 },
-  wall: { x: 70, y: 50, rotate: 20 },
-  flipped: { x: 30, y: 52, rotate: 180 },
-  middle: { x: 45, y: 66 },
-};
 
 export const MOVE_MS = 1300;
 const LONG_PRESS_MS = 600;
@@ -93,7 +103,6 @@ const WARM_MS = 2000;
 const DOUBLE_TAP_MS = 350;
 
 const at = (p: Pt, z?: number): CSSProperties => ({ left: `${p.x}%`, top: `${p.y}%`, zIndex: z ?? Math.round(p.y * 2) });
-const clampX = (x: number) => Math.max(8, Math.min(74, x));
 
 type Box = { l: number; t: number; r: number; b: number };
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
@@ -121,17 +130,6 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const [warming, setWarming] = useState<number | null>(null);
   const lastTap = useRef<Record<number, number>>({});
   const lastNudge = useRef(0);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setSize({ w: entry.contentRect.width, h: entry.contentRect.height }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const narrow = size.w > 0 && size.w < size.h;
-  const sillSpots = narrow ? SILL_NARROW : SILL;
 
   const walking = arrived !== state.rockSpot;
   const taskKey = state.task ? `${state.task.kind}-${"foodId" in state.task ? state.task.foodId : ""}` : "";
@@ -281,7 +279,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     }
   };
 
-  // ---------- Food on the sill: double-tap to toss it in ----------
+  // ---------- Food on the table: double-tap to toss it in ----------
   const busy = !!(state.task || state.hibernating || state.giftOpen || state.teaching || state.sleep === "asleep" || state.sleep === "settling");
   const foodTap = (id: number, now: number) => {
     const prev = lastTap.current[id] ?? 0;
@@ -306,7 +304,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
       return () => window.clearTimeout(t);
     }
     const r = stage.getBoundingClientRect();
-    const from = (r.width < r.height ? SILL_NARROW : SILL)[flying.slot];
+    const from = SNACKS[flying.slot];
     const dx = ((from.x - FOOD_DROP.x) / 100) * r.width;
     const dy = ((from.y - FOOD_DROP.y) / 100) * r.height;
     const lift = r.height * 0.32;
@@ -394,12 +392,10 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   // ---------- Derived scene values ----------
   const part = dayPart(state.clock);
   const night = part === "night";
-  const t = timeOfDay(state.clock);
   const stage = growthStage(state.growth);
-  const bed = narrow ? BED_NARROW : BED;
-  const bedSize = narrow ? { width: "38cqmin", height: "19cqmin" } : { width: "44cqmin", height: "22cqmin" };
-  const main = state.rockSpot === "bed" && narrow ? { ...SPOTS.bed, x: BED_NARROW.x } : SPOTS[state.rockSpot];
-  const mainZ = state.rockSpot === "bed" ? Math.round(BED.y * 2) - 2 : Math.round(main.y * 2);
+  const main = SPOTS[state.rockSpot];
+  const mainScale = depth(main.y);
+  const mainZ = Math.round(main.y * 2);
   const dryness = state.hibernating ? 0 : Math.max(0, (20 - state.meters.water) / 20);
   const asleep = state.sleep === "asleep";
   const hatched = state.siblings.filter((s) => s.phase === "hatched");
@@ -407,34 +403,23 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   const dropped = state.food.find((f) => f.phase === "dropped");
   const decorations = state.keepsakes.slice(-5);
 
-  // Hit boxes in stage % (x center, y feet), so siblings never land on Pebble or the water dish.
-  const cq = size.w ? Math.min(size.w, size.h) / 100 : 0;
-  const footBox = (p: Pt, wPx: number, hPx: number): Box => {
-    const w = (wPx / size.w) * 100;
-    const h = (hPx / size.h) * 100;
-    return { l: p.x - w / 2, r: p.x + w / 2, t: p.y - h, b: p.y };
-  };
+  // Hit boxes in stage % (the stage is square, so cqmin = %). Siblings never land on Pebble, the dish, or the bed.
+  const footBox = (p: Pt, w: number, h: number): Box => ({ l: p.x - w / 2, r: p.x + w / 2, t: p.y - h, b: p.y });
+  const rockBox = (p: Pt, spriteW: number): Box => footBox(p, spriteW * HIT_W, spriteW * ROCK_RATIO * HIT_H);
+  /** Sibling hit box, at least the 44px minimum on a 280px stage. */
+  const sibBox = (p: Pt): Box => footBox(p, Math.max(15.8, SIB_W * depth(p.y) * HIT_W), Math.max(15.8, SIB_W * depth(p.y) * ROCK_RATIO * HIT_H));
   const placeSiblings = (): Pt[] => {
     const inBed = asleep || state.sleep === "settling";
-    const preferred = hatched.map((s, i) => {
-      if (inBed) return SIBLING_BED[i % 3];
-      const o = SIBLING_OFFSETS[s.slot % 3];
-      return { x: clampX(main.x + o.x), y: Math.max(64, Math.min(95, main.y + o.y)) };
-    });
-    if (!cq) return preferred;
-    const sibW = SIB_W * cq;
-    const sibH = sibW * ROCK_RATIO;
-    const half = ((sibW / size.w) * 100) / 2;
-    const blocked: Box[] = [
-      footBox(main, MAIN_W * cq, MAIN_W * cq * ROCK_RATIO),
-      footBox(DISH, Math.max(DISH_SIZE.min, DISH_SIZE.w * cq), Math.max(DISH_SIZE.min, DISH_SIZE.h * cq)),
-    ];
+    const preferred = hatched.map((s, i) => (inBed ? SIBLING_BED[i % 3] : { x: main.x + SIBLING_OFFSETS[s.slot % 3].x, y: main.y + SIBLING_OFFSETS[s.slot % 3].y }));
+    const blocked: Box[] = [rockBox(main, MAIN_W * mainScale), DISH_KEEP_OUT];
+    if (!inBed) blocked.push(BED_HIT);
     return preferred.map((want) => {
       let best = want;
       let bestHit = Infinity;
       for (const n of SIB_NUDGES) {
-        const p = { x: Math.max(3 + half, Math.min(78 - half, want.x + n.x)), y: Math.max(56, Math.min(96, want.y + n.y)) };
-        const box = footBox(p, sibW, sibH);
+        const p = { x: want.x + n.x, y: want.y + n.y };
+        if (!inFloor(p)) continue;
+        const box = sibBox(p);
         const hit = blocked.reduce((sum, b) => sum + overlap(box, b), 0);
         if (hit < bestHit) {
           best = p;
@@ -442,7 +427,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         }
         if (hit === 0) break;
       }
-      blocked.push(footBox(best, sibW, sibH));
+      blocked.push(sibBox(best));
       return best;
     });
   };
@@ -451,96 +436,43 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   return (
     <div
       ref={stageRef}
-      className={cn("pet-rock-scene relative w-full overflow-hidden rounded-brand border border-line bg-amber-50 select-none", "aspect-[5/6] sm:aspect-[16/10]")}
+      className="pet-rock-scene relative mx-auto aspect-square w-full max-w-[720px] overflow-hidden rounded-brand border border-line bg-amber-100 select-none"
       style={{ containerType: "size", touchAction: drag ? "none" : "manipulation" }}
     >
-      {/* Wall: warm paper washes */}
-      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-        <g filter="url(#pr-wash)">
-          <rect width="100" height="100" className="fill-orange-50" />
-          <ellipse cx="18" cy="16" rx="34" ry="24" className="fill-amber-100/80" />
-          <ellipse cx="66" cy="12" rx="14" ry="9" className="fill-rose-100/30" />
-          <path d="M0 29 Q50 26 100 29 L100 33 Q50 30 0 33 Z" className="fill-orange-200/70" />
-          <rect x="0" y="96" width="100" height="4" className="fill-orange-200/80" />
-        </g>
-      </svg>
+      {/* The room: mossy glass bowl on a sunlit table, seen from a tilted overhead angle */}
+      <Image src="/pet-rock/room-terrarium.jpg" alt="" fill priority sizes="(min-width: 768px) 720px, 100vw" className="pointer-events-none object-cover" draggable={false} />
 
-      {/* Window (tap for a sunbeam) */}
+      {/* Window light (tap for a sunbeam by day, warm lamplight at night) */}
       <button
         type="button"
-        aria-label={night ? "Window. It is night; tap the lamp for warm light." : "Window. Tap to let a sunbeam in."}
+        aria-label={night ? "Window. It is night; tap for warm lamplight." : "Window. Tap to let a sunbeam in."}
         onClick={() => dispatch({ type: "sunbeam" })}
         className="absolute rounded-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        style={{ left: "4%", top: "3%", width: "24%", height: "24%", zIndex: 2 }}
-      >
-        <WindowArt t={t} part={part} />
-      </button>
+        style={{ left: `${WINDOW.l}%`, top: `${WINDOW.t}%`, width: `${WINDOW.w}%`, height: `${WINDOW.h}%`, minWidth: 48, minHeight: 48, zIndex: 2 }}
+      />
 
-      {/* Lamp corner (works day or night) */}
-      <button
-        type="button"
-        aria-label="Lamp. Tap for warm light."
-        onClick={() => dispatch({ type: "sunbeam" })}
-        className="absolute rounded-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        style={{ left: "84%", top: "2%", width: "12%", height: "26%", minWidth: 44, minHeight: 44, zIndex: 2 }}
-      >
-        <LampArt lit={night || part === "dusk"} />
-      </button>
-
-      {/* Terrarium glass and floor */}
-      <div className="pointer-events-none absolute" style={{ left: "3%", top: "30%", width: "75%", height: "68%", zIndex: 1 }} aria-hidden>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
-          <g filter="url(#pr-wash)">
-            <rect x="1" y="1" width="98" height="98" rx="5" className="fill-sky-100/50 stroke-sky-300/80" strokeWidth="0.9" />
-            <path d="M3 22 Q50 14 97 22 L97 96 Q50 99 3 96 Z" className="fill-amber-200/80" />
-            <path d="M3 22 Q50 14 97 22 L97 46 Q60 38 30 46 T3 44 Z" className="fill-lime-300/70" />
-            <path d="M3 30 Q30 24 60 32 T97 30 L97 40 Q60 36 30 42 T3 40 Z" className="fill-emerald-300/50" />
-            <ellipse cx="80" cy="90" rx="20" ry="7" className="fill-lime-300/70" />
-            <ellipse cx="14" cy="64" rx="12" ry="5" className="fill-emerald-300/60" />
-            <ellipse cx="46" cy="76" rx="30" ry="12" className="fill-amber-100/80" />
-            <path d="M8 22 L30 22 L62 96 L22 96 Z" className="fill-yellow-50/40" />
-          </g>
-          <g className="fill-stone-400/60" filter="url(#pr-soft)">
-            <ellipse cx="90" cy="60" rx="2.4" ry="1.5" />
-            <ellipse cx="93" cy="63" rx="1.6" ry="1.1" />
-            <ellipse cx="6" cy="84" rx="2" ry="1.3" />
-            <ellipse cx="70" cy="44" rx="1.8" ry="1.1" />
-          </g>
-          <g className="fill-none stroke-lime-600/70" strokeWidth="0.7" strokeLinecap="round">
-            <path d="M88 52 q-1 -5 -3 -7 M88 52 q0 -6 1 -8 M88 52 q1 -4 4 -6" />
-            <path d="M8 56 q-1 -4 -3 -6 M8 56 q0 -5 1 -7 M8 56 q1 -4 3 -5" />
-            <path d="M52 40 q-1 -4 -2 -5 M52 40 q1 -4 3 -5" />
-          </g>
-          <path d="M6 8 L14 8 L8 40" className="fill-white/50" />
-          <path d="M90 6 L94 6 L92 20" className="fill-white/40" />
-        </svg>
-      </div>
-
-      {/* Cozy corner and the rearranging cushion */}
-      <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-full" style={{ ...at({ x: 11, y: 56 }, 3), width: "16cqmin", height: "10cqmin" }} aria-hidden>
-        <svg viewBox="0 0 40 24" className="h-full w-full" filter="url(#pr-soft)">
-          <path d="M2 22 Q2 4 20 2 Q38 4 38 22 Z" className="fill-violet-200/80" />
-          <path d="M8 22 Q8 10 20 8 Q32 10 32 22 Z" className="fill-violet-100" />
-        </svg>
-      </div>
+      {/* The rearranging cushion */}
       <div
         className="pet-rock-cushion pointer-events-none absolute"
-        style={{ ...at(CUSHION[state.cushion], 4), width: "10cqmin", height: "6cqmin", transform: `translate(-50%, -100%) rotate(${CUSHION[state.cushion].rotate ?? 0}deg)` }}
+        style={{
+          ...at(CUSHION[state.cushion], Math.round(CUSHION[state.cushion].y * 2) - 1),
+          width: `${9.8 * depth(CUSHION[state.cushion].y)}cqmin`,
+          aspectRatio: "10 / 8",
+          transform: `translate(-50%, -100%) rotate(${CUSHION[state.cushion].rotate ?? 0}deg)`,
+        }}
         aria-hidden
       >
-        <svg viewBox="0 0 40 24" className="h-full w-full" filter="url(#pr-soft)">
-          <rect x="2" y="4" width="36" height="16" rx="7" className="fill-rose-200" />
-          <path d="M8 9 Q20 13 32 9" className="fill-none stroke-rose-300" strokeWidth="1.5" />
-          {state.cushion === "flipped" ? <circle cx="20" cy="12" r="3" className="fill-rose-300" /> : null}
-        </svg>
+        <span className="absolute inset-x-[8%] -bottom-[6%] h-[30%] rounded-full bg-stone-900/30 blur-[3px]" />
+        <Image src="/pet-rock/room-cushion.png" alt="" fill sizes="80px" className="object-contain" draggable={false} />
       </div>
 
-      {/* Keepsake decorations along the back of the terrarium */}
+      {/* Keepsake decorations along the back of the moss */}
       {decorations.map((g, i) => {
-        const p = { x: 16 + i * 9, y: 47 };
+        const p = { x: 49 + i * 5.5, y: 29.5 };
         const song = g.kind === "song" || g.kind === "sketchSong";
         return (
-          <div key={g.id} className="absolute -translate-x-1/2 -translate-y-full" style={{ ...at(p, 5), width: "9cqmin", height: "7cqmin" }}>
+          <div key={g.id} className="absolute -translate-x-1/2 -translate-y-full" style={{ ...at(p, 5), width: "6.5cqmin", height: "5cqmin" }}>
+            <span className="pointer-events-none absolute inset-x-[10%] -bottom-[8%] h-[28%] rounded-full bg-stone-900/25 blur-[2px]" aria-hidden />
             {song ? (
               <button
                 type="button"
@@ -548,7 +480,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
                 onClick={() => dispatch({ type: "replaySong", seed: g.seed, kind: g.kind })}
                 className="absolute top-1/2 left-1/2 min-h-tap min-w-tap -translate-x-1/2 -translate-y-1/2 rounded-full focus-visible:outline-3 focus-visible:outline-primary"
               >
-                <span className="absolute inset-0 m-auto block" style={{ width: "9cqmin", height: "7cqmin" }}>
+                <span className="absolute inset-0 m-auto block" style={{ width: "6.5cqmin", height: "5cqmin" }}>
                   <GiftArt kind={g.kind} seed={g.seed} small />
                 </span>
               </button>
@@ -559,27 +491,37 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         );
       })}
 
-      {/* Dog bed: back layer, shimmer, then front rim above the rock */}
+      {/* Dog bed: painted into the room. The hit box and glow sit on it; the front rim is redrawn above Pebble. */}
       <button
         type="button"
         aria-label="Dog bed. Tap to play the sleepy song."
         onClick={() => dispatch({ type: "bedTap" })}
         onPointerEnter={(e) => e.pointerType === "mouse" && bedNudge()}
         onPointerMove={(e) => e.pointerType !== "mouse" && e.buttons && bedNudge()}
-        className="absolute -translate-x-1/2 -translate-y-full rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        style={{ ...at(bed, Math.round(BED.y * 2) - 12), ...bedSize }}
+        className="absolute rounded-[50%] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        style={{ left: `${BED_HIT.l}%`, top: `${BED_HIT.t}%`, width: `${BED_HIT.r - BED_HIT.l}%`, height: `${BED_HIT.b - BED_HIT.t}%`, zIndex: 3 }}
+      />
+      <span
+        className="pet-rock-bed-shimmer pointer-events-none absolute mix-blend-screen"
+        style={
+          {
+            left: `${BED_FRONT.l - 3}%`,
+            top: `${BED_HIT.t - 3}%`,
+            width: `${BED_FRONT.r - BED_FRONT.l + 6}%`,
+            height: `${BED_FRONT.b - BED_HIT.t + 5}%`,
+            background: "radial-gradient(closest-side, transparent 62%, var(--color-amber-200) 84%, transparent 100%)",
+            zIndex: Math.round(SPOTS.bed.y * 2) + 5,
+            "--pr-glow": bedGlow,
+          } as CSSProperties
+        }
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute"
+        style={{ left: `${BED_FRONT.l}%`, top: `${BED_FRONT.t}%`, width: `${BED_FRONT.r - BED_FRONT.l}%`, height: `${BED_FRONT.b - BED_FRONT.t}%`, zIndex: Math.round(SPOTS.bed.y * 2) + 4 }}
+        aria-hidden
       >
-        <span
-          className="pet-rock-bed-shimmer pointer-events-none absolute -inset-[12%] rounded-full bg-amber-200 blur-md"
-          style={{ "--pr-glow": bedGlow } as CSSProperties}
-          aria-hidden
-        />
-        <span className="relative block h-full w-full">
-          <DogBedBack />
-        </span>
-      </button>
-      <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-full" style={{ ...at(bed, Math.round(BED.y * 2) + 2), ...bedSize }} aria-hidden>
-        <DogBedFront />
+        <Image src="/pet-rock/room-bed-rim.png" alt="" fill sizes="(min-width: 768px) 170px, 25vw" className="object-fill" draggable={false} />
       </div>
 
       {/* Water dish */}
@@ -599,22 +541,38 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
             dispatch({ type: "dishTap" });
           }
         }}
-        className={cn("absolute -translate-x-1/2 -translate-y-full rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary", drag?.kind === "dish" && "opacity-40")}
-        style={{ ...at(DISH), width: "22cqmin", height: "11cqmin", minWidth: 48, minHeight: 48, touchAction: "none" }}
+        className={cn("absolute -translate-x-1/2 rounded-[50%] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary", drag?.kind === "dish" && "opacity-40")}
+        style={{
+          left: `${DISH.x}%`,
+          bottom: `${100 - DISH.y}%`,
+          width: `${DISH_BOX.r - DISH_BOX.l}%`,
+          height: `${DISH_BOX.b - DISH_BOX.t}%`,
+          minWidth: 48,
+          minHeight: 48,
+          zIndex: Math.round(DISH.y * 2),
+          touchAction: "none",
+        }}
       >
-        <WaterDishArt rippling={state.anim === "sip"} />
+        <span className="pointer-events-none absolute inset-x-[6%] -bottom-[7%] h-[34%] rounded-full bg-stone-900/35 blur-[4px]" aria-hidden />
+        <Image src="/pet-rock/room-dish.png" alt="" fill sizes="(min-width: 768px) 110px, 15vw" className="pointer-events-none object-fill" draggable={false} />
+        {state.anim === "sip" ? (
+          <svg viewBox="0 0 60 30" className="pet-rock-ripple pointer-events-none absolute top-[28%] left-[18%] h-[34%] w-[60%] fill-none stroke-white/90" strokeWidth="1.4" aria-hidden>
+            <ellipse cx="30" cy="15" rx="9" ry="3.5" />
+            <ellipse cx="30" cy="15" rx="18" ry="7" />
+          </svg>
+        ) : null}
       </button>
 
       {/* Dropped snack */}
       {dropped ? (
-        <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-full" style={{ ...at(FOOD_DROP), width: "12cqmin", height: "9cqmin" }} aria-hidden>
+        <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-full" style={{ ...at(FOOD_DROP, Math.round(FOOD_DROP.y * 2) + 1), width: "6cqmin", height: "4.5cqmin" }} aria-hidden>
           <div className={cn("h-full w-full origin-bottom transition-transform duration-[1500ms]", state.anim === "bite" && "scale-[0.45]")}>
             <FoodArt kind={dropped.kind} />
           </div>
         </div>
       ) : null}
       {flying ? (
-        <div ref={flyingRef} className="pointer-events-none absolute" style={{ ...at(FOOD_DROP, 250), width: "12cqmin", height: "9cqmin", marginLeft: "-6cqmin", marginTop: "-9cqmin" }} aria-hidden>
+        <div ref={flyingRef} className="pointer-events-none absolute" style={{ ...at(FOOD_DROP, 250), width: "6cqmin", height: "4.5cqmin", marginLeft: "-3cqmin", marginTop: "-4.5cqmin" }} aria-hidden>
           <FoodArt kind={flying.kind} />
         </div>
       ) : null}
@@ -643,7 +601,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
                 }
               }}
               className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              style={{ ...at(p), width: "12cqmin", height: "10cqmin", minWidth: 48, minHeight: 48, touchAction: "none" }}
+              style={{ ...at(p), width: `${12 * depth(p.y)}cqmin`, height: `${10 * depth(p.y)}cqmin`, minWidth: 44, minHeight: 44, touchAction: "none" }}
             >
               <span
                 className="pointer-events-none absolute inset-[-30%] rounded-full bg-amber-300 blur-lg transition-opacity"
@@ -652,7 +610,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               />
               <span
                 className={cn("relative block", s.phase === "cracking" && "pet-rock-cracking")}
-                style={{ width: "9cqmin", height: "7cqmin" }}
+                style={{ width: `${9 * depth(p.y)}cqmin`, height: `${7 * depth(p.y)}cqmin` }}
                 onAnimationEnd={(e) => e.target === e.currentTarget && sibAnimEnd(s)}
               >
                 <svg viewBox="0 0 40 30" className="h-full w-full overflow-visible" aria-hidden>
@@ -666,7 +624,11 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               </span>
               <span className="absolute -top-[18%] flex gap-1" aria-hidden>
                 {done.map((d, i) => (
-                  <span key={i} className={cn("pet-rock-dot block h-2 w-2 rounded-full", d ? ["bg-amber-400", "bg-sky-400", "bg-yellow-300"][i] : "bg-stone-300/70")} style={{ animationDelay: `${i * 0.3}s` }} />
+                  <span
+                    key={i}
+                    className={cn("pet-rock-dot block h-2 w-2 rounded-full", d ? ["bg-amber-400", "bg-sky-400", "bg-yellow-300"][i] : "bg-stone-300/70")}
+                    style={{ animationDelay: `${i * 0.3}s` }}
+                  />
                 ))}
               </span>
             </div>
@@ -696,27 +658,38 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
               "absolute -translate-x-1/2 -translate-y-full rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary",
               drag?.kind === "outfit" && drag.over === String(s.id) && "ring-4 ring-amber-300/70",
             )}
-            style={{ ...at(p), width: "16.5cqmin", transition: "left 1.7s ease-in-out, top 1.7s ease-in-out", touchAction: "none" }}
+            style={{
+              ...at(p),
+              width: `${SIB_W * depth(p.y) * HIT_W}cqmin`,
+              height: `${SIB_W * depth(p.y) * ROCK_RATIO * HIT_H}cqmin`,
+              minWidth: 44,
+              minHeight: 44,
+              transition: "left 1.7s ease-in-out, top 1.7s ease-in-out, width 1.7s ease-in-out, height 1.7s ease-in-out",
+              touchAction: "none",
+            }}
           >
-            <RockFigure
-              look={{
-                src: "/pet-rock/rock-watercolor.png",
-                anim: s.anim === "idle" && state.hibernating ? "curl" : s.anim,
-                animKey: s.animKey,
-                motion: s.motion,
-                walking: walking && !sleepy,
-                asleep: sleepy && !state.hibernating,
-                drowsy: state.sleep === "drowsy",
-                hibernating: false,
-                wet: false,
-                dryness: 0,
-                stage: "little",
-                trait: null,
-                outfit: state.outfits[outfitKey(s.id)],
-                tint: { hue: s.hue, saturate: s.saturate },
-              }}
-              onAnimEnd={() => sibAnimEnd(s)}
-            />
+            <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2" style={{ width: `${SIB_W * depth(p.y)}cqmin`, transition: "width 1.7s ease-in-out" }}>
+              <span className="absolute inset-x-[12%] -bottom-[3%] h-[10%] rounded-full bg-stone-900/30 blur-[4px]" aria-hidden />
+              <RockFigure
+                look={{
+                  src: "/pet-rock/rock-watercolor.png",
+                  anim: s.anim === "idle" && state.hibernating ? "curl" : s.anim,
+                  animKey: s.animKey,
+                  motion: s.motion,
+                  walking: walking && !sleepy,
+                  asleep: sleepy && !state.hibernating,
+                  drowsy: state.sleep === "drowsy",
+                  hibernating: false,
+                  wet: false,
+                  dryness: 0,
+                  stage: "little",
+                  trait: null,
+                  outfit: state.outfits[outfitKey(s.id)],
+                  tint: { hue: s.hue, saturate: s.saturate },
+                }}
+                onAnimEnd={() => sibAnimEnd(s)}
+              />
+            </div>
             <span className="pointer-events-none absolute -bottom-[1.6em] left-1/2 -translate-x-1/2 rounded-full bg-white/80 px-2 text-base whitespace-nowrap text-ink-muted">{s.name}</span>
           </div>
         );
@@ -730,7 +703,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         tabIndex={0}
         aria-label={
           state.hibernating
-            ? `${ROCK_NAME} is hibernating. Drag the water dish over him and tap the window or lamp for light.`
+            ? `${ROCK_NAME} is hibernating. Drag the water dish over him and tap the window for light.`
             : asleep
               ? `${ROCK_NAME} is asleep. Tap to wake him.`
               : `${ROCK_NAME}. Tap or rub to scratch. Hold, or press T, to teach a trick.`
@@ -747,27 +720,36 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
           drag && drag.over === "main" && "ring-4 ring-amber-300/70",
           state.giftOpen && "z-[420]!",
         )}
-        style={{ ...at(main, mainZ), width: "30cqmin", transition: `left ${MOVE_MS}ms ease-in-out, top ${MOVE_MS}ms ease-in-out`, touchAction: "none" }}
+        style={{
+          ...at(main, mainZ),
+          width: `${MAIN_W * mainScale * HIT_W}cqmin`,
+          height: `${MAIN_W * mainScale * ROCK_RATIO * HIT_H}cqmin`,
+          transition: `left ${MOVE_MS}ms ease-in-out, top ${MOVE_MS}ms ease-in-out, width ${MOVE_MS}ms ease-in-out, height ${MOVE_MS}ms ease-in-out`,
+          touchAction: "none",
+        }}
       >
-        <RockFigure
-          look={{
-            src: mainSprite(state),
-            anim: state.anim,
-            animKey: state.animKey,
-            motion: state.motion,
-            walking,
-            asleep,
-            drowsy: state.sleep === "drowsy" || state.sleep === "chanting",
-            hibernating: state.hibernating,
-            wet: state.wet,
-            dryness,
-            stage,
-            trait: state.trait,
-            outfit: state.outfits.main,
-            beats: 8,
-          }}
-          onAnimEnd={() => dispatch({ type: "animDone" })}
-        />
+        <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2" style={{ width: `${MAIN_W * mainScale}cqmin`, transition: `width ${MOVE_MS}ms ease-in-out` }}>
+          <span className="absolute inset-x-[12%] -bottom-[3%] h-[10%] rounded-full bg-stone-900/30 blur-[6px]" aria-hidden />
+          <RockFigure
+            look={{
+              src: mainSprite(state),
+              anim: state.anim,
+              animKey: state.animKey,
+              motion: state.motion,
+              walking,
+              asleep,
+              drowsy: state.sleep === "drowsy" || state.sleep === "chanting",
+              hibernating: state.hibernating,
+              wet: state.wet,
+              dryness,
+              stage,
+              trait: state.trait,
+              outfit: state.outfits.main,
+              beats: 8,
+            }}
+            onAnimEnd={() => dispatch({ type: "animDone" })}
+          />
+        </div>
         {state.hibernating ? (
           <span className="pointer-events-none absolute -bottom-[14%] left-1/2 flex -translate-x-1/2 gap-1.5" aria-hidden>
             <span className={cn("h-2.5 w-2.5 rounded-full", state.wet ? "bg-sky-400" : "bg-stone-300")} />
@@ -777,43 +759,36 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
       </div>
 
       {/* Need ping bubble */}
-      <NeedPing state={state} main={main} />
+      <NeedPing state={state} main={main} scale={mainScale} />
 
-      {/* Sunbeam / lamp light */}
+      {/* Sunbeam by day, warm lamplight by night, both through the window */}
       {state.sun > 0 ? (
         <div key={state.sun} className="pet-rock-sunbeam pointer-events-none absolute inset-0" style={{ zIndex: 300 }} aria-hidden>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
             <defs>
               <linearGradient id="pr-beam" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0" className={night ? "[stop-color:var(--color-orange-200)]" : "[stop-color:var(--color-yellow-100)]"} stopOpacity="0.95" />
-                <stop offset="1" className={night ? "[stop-color:var(--color-amber-300)]" : "[stop-color:var(--color-yellow-200)]"} stopOpacity="0.15" />
+                <stop offset="1" className={night ? "[stop-color:var(--color-amber-300)]" : "[stop-color:var(--color-yellow-200)]"} stopOpacity="0.12" />
               </linearGradient>
             </defs>
-            {night ? <path d="M84 20 L92 20 L78 100 L8 100 Z" fill="url(#pr-beam)" /> : <path d="M6 8 L28 6 L80 100 L10 100 Z" fill="url(#pr-beam)" />}
+            <path d="M4 0 L28 0 L78 82 L30 92 Z" fill="url(#pr-beam)" />
           </svg>
         </div>
       ) : null}
 
-      {/* Day / dusk / night painted light */}
+      {/* Day / dusk / night: the same painting, tinted */}
       <div className="pointer-events-none absolute inset-0 transition-opacity duration-[2000ms]" style={{ zIndex: 290, opacity: part === "day" || part === "morning" ? 1 : 0 }} aria-hidden>
-        <div className="absolute -top-[20%] -left-[10%] h-[80%] w-[60%] rounded-full bg-yellow-100/25 blur-3xl" />
+        <div className="absolute -top-[20%] -left-[10%] h-[70%] w-[55%] rounded-full bg-yellow-100/20 blur-3xl" />
       </div>
-      <div className="pointer-events-none absolute inset-0 bg-orange-300/25 mix-blend-multiply transition-opacity duration-[2000ms]" style={{ zIndex: 291, opacity: part === "dusk" ? 1 : 0 }} aria-hidden />
-      <div className="pointer-events-none absolute inset-0 bg-indigo-900/45 mix-blend-multiply transition-opacity duration-[2000ms]" style={{ zIndex: 292, opacity: night ? 1 : 0 }} aria-hidden />
-      {night ? <div className="pointer-events-none absolute top-0 right-0 h-[70%] w-[45%] rounded-full bg-amber-200/30 blur-3xl" style={{ zIndex: 293 }} aria-hidden /> : null}
-      <PaperGrain className="pointer-events-none absolute inset-0 h-full w-full opacity-25 mix-blend-multiply" />
+      <div
+        className="pointer-events-none absolute inset-0 bg-orange-300/25 mix-blend-multiply transition-opacity duration-[2000ms]"
+        style={{ zIndex: 291, opacity: part === "dusk" ? 1 : 0 }}
+        aria-hidden
+      />
+      <div className="pointer-events-none absolute inset-0 bg-indigo-900/50 mix-blend-multiply transition-opacity duration-[2000ms]" style={{ zIndex: 292, opacity: night ? 1 : 0 }} aria-hidden />
+      {night ? <div className="pointer-events-none absolute -top-[10%] -left-[10%] h-[60%] w-[50%] rounded-full bg-amber-200/25 blur-3xl" style={{ zIndex: 293 }} aria-hidden /> : null}
 
-      {/* Sill outside the terrarium: snacks, pebble pouch, hat box */}
-      <div className="pointer-events-none absolute rounded-l-xl" style={{ left: "79.5%", top: "33%", width: "20.5%", height: "65%", zIndex: 6 }} aria-hidden>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
-          <g filter="url(#pr-wash)">
-            <rect x="2" y="0" width="98" height="100" rx="6" className="fill-orange-100" />
-            {(narrow ? [24, 48, 72] : [20, 46, 78]).map((y) => (
-              <rect key={y} x="2" y={y} width="98" height="4" className="fill-orange-200/80" />
-            ))}
-          </g>
-        </svg>
-      </div>
+      {/* On the table, outside the glass: snacks, pebble pouch, hat box */}
       {state.food.map((f) =>
         f.phase === "shelf" ? (
           <button
@@ -828,11 +803,18 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
                 else dispatch({ type: "pickFood", id: f.id });
               }
             }}
-            className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-primary"
-            style={{ ...at(sillSpots[f.slot], 310), minWidth: 48, minHeight: 48, width: "14cqmin", height: "12cqmin" }}
+            className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg pb-[0.6cqmin] focus-visible:outline-3 focus-visible:outline-primary"
+            style={{ ...at(SNACKS[f.slot], 200), minWidth: 48, minHeight: 48, width: "11cqmin", height: "9cqmin" }}
           >
-            <span key={wiggle?.id === `food-${f.id}` ? wiggle.key : 0} className={cn("block", wiggle?.id === `food-${f.id}` && "pet-rock-hint-wiggle")} style={{ width: "12cqmin", height: "9cqmin" }}>
-              <FoodArt kind={f.kind} />
+            <span
+              key={wiggle?.id === `food-${f.id}` ? wiggle.key : 0}
+              className={cn("relative block", wiggle?.id === `food-${f.id}` && "pet-rock-hint-wiggle")}
+              style={{ width: "8cqmin", height: "6cqmin" }}
+            >
+              <span className="absolute inset-x-[8%] -bottom-[4%] h-[30%] rounded-full bg-stone-900/30 blur-[3px]" aria-hidden />
+              <span className="relative block h-full w-full">
+                <FoodArt kind={f.kind} />
+              </span>
             </span>
           </button>
         ) : null,
@@ -841,25 +823,35 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         type="button"
         aria-label="Pebble pouch. Tap to see the adopt-a-baby-rock sheet."
         onClick={handlers.onOpenPouch}
-        className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-primary"
-        style={{ ...at(narrow ? POUCH_NARROW : POUCH, 310), minWidth: 48, minHeight: 48, width: "14cqmin", height: "14cqmin" }}
+        className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg pb-[0.8cqmin] focus-visible:outline-3 focus-visible:outline-primary"
+        style={{ ...at(POUCH, 200), minWidth: 48, minHeight: 48, width: "12cqmin", height: "12cqmin" }}
       >
-        <PouchArt />
+        <span className="relative block" style={{ width: "10cqmin", height: "10cqmin" }}>
+          <span className="absolute inset-x-[10%] bottom-0 h-[22%] rounded-full bg-stone-900/30 blur-[3px]" aria-hidden />
+          <span className="relative block h-full w-full">
+            <PouchArt />
+          </span>
+        </span>
       </button>
       <button
         type="button"
         aria-label={handlers.drawerOpen ? "Hat box. Tap to close the outfit drawer." : "Hat box. Tap to open the outfit drawer."}
         aria-expanded={handlers.drawerOpen}
         onClick={handlers.onToggleDrawer}
-        className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-primary"
-        style={{ ...at(narrow ? HATBOX_NARROW : HATBOX, 310), minWidth: 48, minHeight: 48, width: "17cqmin", height: "17cqmin" }}
+        className="absolute flex -translate-x-1/2 -translate-y-full items-end justify-center rounded-lg pb-[0.8cqmin] focus-visible:outline-3 focus-visible:outline-primary"
+        style={{ ...at(HATBOX, 200), minWidth: 48, minHeight: 48, width: "12cqmin", height: "12cqmin" }}
       >
-        <HatBoxArt open={handlers.drawerOpen} />
+        <span className="relative block" style={{ width: "10.5cqmin", height: "10.5cqmin" }}>
+          <span className="absolute inset-x-[8%] bottom-0 h-[22%] rounded-full bg-stone-900/30 blur-[3px]" aria-hidden />
+          <span className="relative block h-full w-full">
+            <HatBoxArt open={handlers.drawerOpen} />
+          </span>
+        </span>
       </button>
 
-      {/* Outfit drawer (slides up from the hat box) */}
+      {/* Outfit drawer (top left, clear of the hat box) */}
       {handlers.drawerOpen ? (
-        <div className="pet-rock-pop absolute top-[2%] right-[1.5%] rounded-2xl border border-orange-200 bg-orange-50/95 p-2 shadow-md" style={{ zIndex: 330, width: "min(60%, 330px)" }}>
+        <div className="pet-rock-pop absolute top-[2%] left-[1.5%] rounded-2xl border border-orange-200 bg-orange-50/95 p-2 shadow-md" style={{ zIndex: 330, width: "min(60%, 330px)" }}>
           <div className="flex items-center justify-between gap-2 pb-1 pl-1">
             <p className="text-base font-semibold text-ink">Drag onto a rock</p>
             <button
@@ -901,8 +893,12 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
 
       {/* Drag ghosts */}
       {drag?.kind === "dish" ? (
-        <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 -rotate-[25deg]" style={{ ...at(drag, 400), width: "22cqmin", height: "11cqmin" }} aria-hidden>
-          <WaterDishArt rippling={false} />
+        <div
+          className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 -rotate-[25deg]"
+          style={{ ...at(drag, 400), width: `${DISH_BOX.r - DISH_BOX.l}cqmin`, height: `${DISH_BOX.b - DISH_BOX.t}cqmin` }}
+          aria-hidden
+        >
+          <Image src="/pet-rock/room-dish.png" alt="" fill sizes="110px" className="object-fill" draggable={false} />
         </div>
       ) : null}
       {drag?.kind === "outfit" ? (
@@ -934,7 +930,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   );
 }
 
-function NeedPing({ state, main }: { state: State; main: Pt }) {
+function NeedPing({ state, main, scale }: { state: State; main: Pt; scale: number }) {
   if (state.hibernating || state.sleep === "asleep" || state.giftOpen) return null;
   const low = (["water", "food", "scratches"] as const).filter((n) => state.meters[n] < NEED_AT).sort((a, b) => state.meters[a] - state.meters[b])[0];
   if (!low) return null;
@@ -942,62 +938,10 @@ function NeedPing({ state, main }: { state: State; main: Pt }) {
   return (
     <div
       className="pet-rock-pop pointer-events-none absolute -translate-x-1/2 rounded-full border border-orange-200 bg-white/90 px-3 py-1 text-base font-semibold whitespace-nowrap text-ink shadow-sm"
-      style={{ left: `${main.x}%`, top: `calc(${main.y}% - 36cqmin)`, zIndex: 320, transition: `left ${MOVE_MS}ms ease-in-out, top ${MOVE_MS}ms ease-in-out` }}
+      style={{ left: `${main.x}%`, top: `calc(${main.y}% - ${MAIN_W * scale * ROCK_RATIO + 6}cqmin)`, zIndex: 320, transition: `left ${MOVE_MS}ms ease-in-out, top ${MOVE_MS}ms ease-in-out` }}
       role="status"
     >
       {copy}
     </div>
-  );
-}
-
-function WindowArt({ t, part }: { t: number; part: ReturnType<typeof dayPart> }) {
-  const sky = { morning: "fill-amber-100", day: "fill-sky-200", dusk: "fill-orange-200", night: "fill-indigo-900" }[part];
-  const sun = part === "night" ? null : { cx: 20 + ((t % 0.625) / 0.625) * 60, cy: 40 - Math.sin(((t % 0.625) / 0.625) * Math.PI) * 26 };
-  return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full" aria-hidden>
-      <g filter="url(#pr-wash)">
-        <rect x="4" y="4" width="92" height="92" rx="6" className="fill-orange-100" />
-        <rect x="11" y="11" width="78" height="78" rx="3" className={cn(sky, "transition-colors duration-[2000ms]")} />
-        {part === "dusk" ? <rect x="11" y="55" width="78" height="34" className="fill-rose-200/70" /> : null}
-        {sun ? <circle cx={sun.cx} cy={sun.cy + 20} r="9" className={part === "dusk" ? "fill-orange-300" : "fill-yellow-200"} /> : null}
-        {part === "night" ? (
-          <>
-            <circle cx="66" cy="32" r="9" className="fill-amber-50" />
-            <circle cx="71" cy="29" r="8" className="fill-indigo-900" />
-            {[
-              [24, 24],
-              [38, 40],
-              [30, 62],
-              [52, 22],
-              [78, 58],
-            ].map(([x, y]) => (
-              <circle key={`${x}-${y}`} cx={x} cy={y} r="1.4" className="fill-amber-50" />
-            ))}
-          </>
-        ) : (
-          <>
-            <ellipse cx="34" cy="70" rx="16" ry="5" className="fill-white/80" />
-            <ellipse cx="70" cy="76" rx="12" ry="4" className="fill-white/70" />
-          </>
-        )}
-        <rect x="48" y="11" width="4" height="78" className="fill-orange-100" />
-        <rect x="11" y="48" width="78" height="4" className="fill-orange-100" />
-        <path d="M6 6 Q20 14 16 50 Q12 80 6 94 Z" className="fill-rose-200/80" />
-        <path d="M94 6 Q80 14 84 50 Q88 80 94 94 Z" className="fill-rose-200/80" />
-      </g>
-    </svg>
-  );
-}
-
-function LampArt({ lit }: { lit: boolean }) {
-  return (
-    <svg viewBox="0 0 40 100" preserveAspectRatio="none" className="h-full w-full overflow-visible" aria-hidden>
-      {lit ? <ellipse cx="20" cy="38" rx="26" ry="30" className="fill-amber-200/60" filter="url(#pr-soft)" /> : null}
-      <g filter="url(#pr-soft)">
-        <path d="M20 0 L20 20" className="stroke-stone-400" strokeWidth="1.2" />
-        <path d="M6 40 Q8 22 20 20 Q32 22 34 40 Z" className={lit ? "fill-amber-200" : "fill-teal-200"} />
-        <ellipse cx="20" cy="41" rx="6" ry="3" className={lit ? "fill-yellow-100" : "fill-stone-100"} />
-      </g>
-    </svg>
   );
 }
