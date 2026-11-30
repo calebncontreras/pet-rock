@@ -1,6 +1,9 @@
 // All state is local and illustrative. It is saved to this browser's localStorage only; nothing is sent anywhere.
 
+import { isSlotId, nextFreeSlot, slotsByFillOrder, type SlotId } from "./slots";
+
 export const ROCK_NAME = "Pebble";
+export type { SlotId };
 
 /** Main art: transparent cutouts of the painted watercolor rock, all aligned to one canvas. */
 export const SPRITE_W = 480;
@@ -83,7 +86,8 @@ export type Sibling = {
   saturate: number;
   phase: "dormant" | "cracking" | "hatched";
   hatch: { warm: boolean; water: boolean; sun: boolean };
-  slot: number;
+  /** Named home slot (A/B/C). Saved and restored across reloads. */
+  slotId: SlotId;
   tricks: Trick[];
   anim: Anim;
   animKey: number;
@@ -465,8 +469,7 @@ function wakeCheck(state: State): State {
 }
 
 function newSibling(state: State, name: string, hue: number, saturate: number): Sibling {
-  const used = new Set(state.siblings.map((s) => s.slot));
-  const slot = [0, 1, 2].find((n) => !used.has(n)) ?? 0;
+  const slotId = nextFreeSlot(state.siblings.map((s) => s.slotId));
   return {
     id: state.nextId + 100,
     name: name || (SIBLING_NAMES.find((n) => !state.siblings.some((s) => s.name === n)) ?? SIBLING_NAMES[0]),
@@ -474,12 +477,39 @@ function newSibling(state: State, name: string, hue: number, saturate: number): 
     saturate,
     phase: "dormant",
     hatch: { warm: false, water: false, sun: false },
-    slot,
+    slotId,
     tricks: [],
     anim: "idle",
     animKey: 0,
     motion: null,
   };
+}
+
+/**
+ * Normalize siblings from a save: keep valid unique slotIds, otherwise assign by fill order.
+ * Drops legacy numeric `slot` / pixel / percent position fields.
+ */
+export function migrateSiblings(raw: unknown[]): Sibling[] {
+  const list = (Array.isArray(raw) ? raw : []).map((entry) => {
+    const b = { ...(entry as Record<string, unknown>) };
+    delete b.slot;
+    delete b.x;
+    delete b.y;
+    delete b.pos;
+    return b as unknown as Sibling;
+  });
+  const used = new Set<SlotId>();
+  let unique = true;
+  for (const b of list) {
+    if (!isSlotId(b.slotId) || used.has(b.slotId)) {
+      unique = false;
+      break;
+    }
+    used.add(b.slotId);
+  }
+  if (unique) return list.map((b) => ({ ...b, slotId: b.slotId as SlotId }));
+  const order = slotsByFillOrder(list.length);
+  return list.map((b, i) => ({ ...b, slotId: order[i]! }));
 }
 
 function updateSibling(state: State, id: number, fn: (s: Sibling) => Sibling): State {
@@ -1029,7 +1059,12 @@ export function reducer(state: State, action: Action): State {
         giftOpen: null,
         showQueue: [],
         food: s.food.map((f) => (f.phase === "flying" || f.phase === "dropped" ? { ...f, phase: "shelf" } : f)),
-        siblings: s.siblings.map((b) => ({ ...b, anim: "idle", motion: null, phase: b.phase === "cracking" ? "hatched" : b.phase })),
+        siblings: migrateSiblings(s.siblings).map((b) => ({
+          ...b,
+          anim: "idle" as const,
+          motion: null,
+          phase: b.phase === "cracking" ? ("hatched" as const) : b.phase,
+        })),
         lastSeen: s.lastSeen,
       };
     }
