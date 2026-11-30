@@ -24,6 +24,7 @@ import {
   type Sibling,
   type State,
 } from "./game";
+import { SIBLING_SLOTS, slotIndex } from "./slots";
 
 /**
  * The stage is the square tilt45 painting, so positions are % of the painting: x is the horizontal center,
@@ -60,11 +61,6 @@ const DISH: Pt = { x: (DISH_BOX.l + DISH_BOX.r) / 2, y: DISH_BOX.b };
 const DISH_KEEP_OUT = { l: DISH.x - 9.6, r: DISH.x + 9.6, t: DISH.y - 18, b: DISH.y };
 /** Snacks land in the painted food bowl. */
 const FOOD_DROP: Pt = { x: 31.3, y: 71.5 };
-const SIBLING_OFFSETS: Pt[] = [
-  { x: -13, y: 3 },
-  { x: 13, y: 4 },
-  { x: -21, y: -5 },
-];
 const SIBLING_BED: Pt[] = [
   { x: 26, y: 42 },
   { x: 46, y: 42 },
@@ -895,7 +891,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   // ---------- Hatching flecks ----------
   const sibAnimEnd = (s: Sibling) => {
     if (s.phase === "cracking") {
-      const p = PEBBLE_PREF[s.slot % PEBBLE_PREF.length];
+      const p = PEBBLE_PREF[slotIndex(s.slotId) % PEBBLE_PREF.length];
       addFx(
         Array.from({ length: 10 }, (_, i) => {
           const a = (i / 10) * Math.PI * 2;
@@ -935,10 +931,15 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     footBox(p, Math.max(MIN_HIT, SIB_W * depth(p.y) * HIT_W), Math.max(MIN_HIT, SIB_W * depth(p.y) * ROCK_RATIO * HIT_H));
   const placeSiblings = (): Pt[] => {
     const inBed = asleep || state.sleep === "settling";
-    // During the away-gift walk, park off the gift↔home corridor instead of following him.
-    const preferred = hatched.map((s, i) =>
-      inBed ? SIBLING_BED[i % 3] : sibPark ? SIB_PARK[s.slot % 3] : { x: main.x + SIBLING_OFFSETS[s.slot % 3].x, y: main.y + SIBLING_OFFSETS[s.slot % 3].y },
-    );
+    // At home: exact named slots — no offsets, no solver, no nudging (Slice 02).
+    if (!inBed && !sibPark) {
+      return hatched.map((s) => ({ ...SIBLING_SLOTS[s.slotId] }));
+    }
+    // Bed / gift-park: temporary spots indexed by slot; nudge only in these modes.
+    const preferred = hatched.map((s) => {
+      const idx = slotIndex(s.slotId);
+      return inBed ? SIBLING_BED[idx % 3] : SIB_PARK[idx % 3];
+    });
     const rock = rockBox(main, MAIN_W * mainScale);
     const blocked: Box[] = [rock, DISH_KEEP_OUT];
     if (!inBed) blocked.push(BED_HIT);
@@ -960,18 +961,16 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     const avoid = padBox(rock, 3);
     return preferred.map((want, i) => {
       const from = heldSibs.spots[i];
-      // Resolve each sibling against prior ones (padded) so return parks don't graze by ~10px².
       const best = placeClear(want, sibBox, blocked, SIB_NUDGES, undefined, { from, avoidPath: avoid });
       blocked.push(padBox(sibBox(best), 2));
       return best;
     });
   };
   const desiredSibSpots = placeSiblings();
-  // Logical key only — placeClear coords can jitter frame-to-frame and must not retrigger commits.
   const inBed = asleep || state.sleep === "settling";
   const desiredSibKey = sibPark
-    ? `park|${hatched.map((s) => `${s.id}:${s.slot}`).join(",")}`
-    : `follow|${inBed ? "bed" : state.rockSpot}|${hatched.map((s) => `${s.id}:${s.slot}`).join(",")}`;
+    ? `park|${hatched.map((s) => `${s.id}:${s.slotId}`).join(",")}`
+    : `home|${inBed ? "bed" : "slots"}|${hatched.map((s) => `${s.id}:${s.slotId}`).join(",")}`;
   // Gift / finger-lead: park immediately. Otherwise only commit after he settles.
   const shouldCommit = sibPark || !walking;
   if (shouldCommit && (heldSibs.key !== desiredSibKey || heldSibs.n !== hatched.length)) {
@@ -1014,7 +1013,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
     for (const p of siblingSpots) blocked.push(padBox(sibBox(p), 1));
     for (const p of keepsakeSpots) blocked.push(keepBox(p, true));
     return dormant.map((s, i) => {
-      const want = PEBBLE_PREF[s.slot % PEBBLE_PREF.length] ?? PEBBLE_PREF[i % PEBBLE_PREF.length];
+      const want = PEBBLE_PREF[slotIndex(s.slotId) % PEBBLE_PREF.length] ?? PEBBLE_PREF[i % PEBBLE_PREF.length];
       const best = placeClear(want, pebbleBox, blocked, SIB_NUDGES, floorCandidates(want, 1));
       blocked.push(padBox(pebbleBox(best), 1));
       return best;
@@ -1051,11 +1050,33 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
   return (
     <div
       ref={stageRef}
-      className="pet-rock-scene relative mx-auto aspect-square w-full max-w-[720px] overflow-hidden rounded-brand border border-line bg-amber-100 select-none"
+      data-stage=""
+      className="pet-rock-scene relative mx-auto aspect-square w-full max-w-[720px] overflow-hidden rounded-brand bg-amber-100 shadow-[0_0_0_1px_var(--color-line)] select-none"
       style={{ containerType: "size", touchAction: drag ? "none" : "manipulation" }}
     >
       {/* The room: mossy glass bowl on a sunlit table, seen from a tilted overhead angle */}
       <Image src="/pet-rock/room-terrarium.jpg" alt="" fill priority sizes="(min-width: 768px) 720px, 100vw" className="pointer-events-none object-cover" draggable={false} />
+
+      {/* Invisible keep-out boxes for placement tests (DOM-measured). */}
+      <span
+        data-keepout="bed"
+        className="pointer-events-none absolute"
+        style={{ left: `${BED_HIT.l}%`, top: `${BED_HIT.t}%`, width: `${BED_HIT.r - BED_HIT.l}%`, height: `${BED_HIT.b - BED_HIT.t}%` }}
+        aria-hidden
+      />
+      <span
+        data-keepout="dish"
+        className="pointer-events-none absolute"
+        style={{ left: `${DISH_KEEP_OUT.l}%`, top: `${DISH_KEEP_OUT.t}%`, width: `${DISH_KEEP_OUT.r - DISH_KEEP_OUT.l}%`, height: `${DISH_KEEP_OUT.b - DISH_KEEP_OUT.t}%` }}
+        aria-hidden
+      />
+      {/* Bridge plank band — rocks with feet y > 48 paint in front; bodies must stay clear of this box. */}
+      <span
+        data-keepout="bridge"
+        className="pointer-events-none absolute"
+        style={{ left: "48%", top: "34%", width: "26%", height: "14%" }}
+        aria-hidden
+      />
 
       {/* Open moss: hold ~350ms to call Pebble over; drag and he follows. Below rocks / bed / dish. */}
       <div
@@ -1215,7 +1236,7 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
       {state.siblings
         .filter((s) => s.phase !== "hatched")
         .map((s) => {
-          const p = pebbleById[s.id] ?? PEBBLE_PREF[s.slot % PEBBLE_PREF.length];
+          const p = pebbleById[s.id] ?? PEBBLE_PREF[slotIndex(s.slotId) % PEBBLE_PREF.length];
           const done = [s.hatch.warm, s.hatch.water, s.hatch.sun];
           return (
             <div
@@ -1282,6 +1303,10 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
             tabIndex={0}
             aria-label={`${s.name}, a baby rock. Tap to scratch, hold to have ${ROCK_NAME} teach a trick.`}
             data-rock={s.id}
+            data-slot={s.slotId}
+            data-feet-x={p.x}
+            data-feet-y={p.y}
+            data-sib-tap=""
             onPointerDown={rockDown}
             onPointerMove={rockMove}
             onPointerUp={rockUp}
@@ -1294,8 +1319,9 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
             )}
             style={{
               ...at(p),
-              width: `${Math.max(MIN_HIT, SIB_W * depth(p.y) * HIT_W)}cqmin`,
-              height: `${Math.max(MIN_HIT, SIB_W * depth(p.y) * ROCK_RATIO * HIT_H)}cqmin`,
+              // Tap: max(15.8% of stage, 44px), square, feet at bottom-center.
+              width: `${MIN_HIT}cqmin`,
+              height: `${MIN_HIT}cqmin`,
               minWidth: 44,
               minHeight: 44,
               // Snap while parked / returning from park; ease only for later follow walks.
@@ -1306,8 +1332,13 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
             }}
           >
             <div
+              data-sib-sprite=""
               className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
-              style={{ width: `${SIB_W * depth(p.y)}cqmin`, transition: sibEase ? "width 1.7s cubic-bezier(0.4, 0, 0.2, 1)" : "none" }}
+              style={{
+                width: `${SIB_W * depth(p.y)}cqmin`,
+                height: `${SIB_W * depth(p.y) * ROCK_RATIO}cqmin`,
+                transition: sibEase ? "width 1.7s cubic-bezier(0.4, 0, 0.2, 1), height 1.7s cubic-bezier(0.4, 0, 0.2, 1)" : "none",
+              }}
             >
               <RockFigure
                 look={{
@@ -1378,8 +1409,13 @@ export function Terrarium({ state, dispatch, handlers, children }: { state: Stat
         }}
       >
         <div
+          data-main-sprite=""
           className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
-          style={{ width: `${MAIN_W * mainScale}cqmin`, transition: followFeet ? "none" : `width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)` }}
+          style={{
+            width: `${MAIN_W * mainScale}cqmin`,
+            height: `${MAIN_W * mainScale * ROCK_RATIO}cqmin`,
+            transition: followFeet ? "none" : `width ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1), height ${MOVE_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
+          }}
         >
           <RockFigure
             look={{
